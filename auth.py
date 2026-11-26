@@ -1,5 +1,5 @@
-#importa la hora para los salt
-import os   #importa la hora para los salt
+#genera valores aleatorios criptograficamente seguros
+import os
 
 #para los hashes
 from cryptography.hazmat.primitives import hashes
@@ -22,7 +22,7 @@ def hash_password(password)-> tuple:
     #parametros para el mecanismo criptografico
     kdf = PBKDF2HMAC(
         algorithm=hashes.SHA256(),
-        length=SALT_LENGTH,
+        length=HASH_LENGTH,
         salt=salt,
         iterations=ITERATIONS
         )
