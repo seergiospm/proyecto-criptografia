@@ -1,1 +1,56 @@
+#libreria para laa base de datos local
+import sqlite3
 
+#importamos las funciones criptograficas de auth
+from auth import hash_password, ITERATIONS
+
+#nombre de la base de datos
+DB_NAME = "qrypto.db"
+
+def init_db():
+
+    #conecta la base de datos, y si no existe la crea
+    connection = sqlite3.connect(DB_NAME)
+
+    #cursor se usa para poder ejecutar instrucciones en SQL
+    cursor = connection.cursor()
+
+    #creamos la base de datos (si esta no existe)
+    cursor.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY,
+                username TEXT UNIQUE NOT NULL,
+                salt BLOB NOT NULL,
+                password_hash BLOB NOT NULL,
+                iterations INTEGER NOT NULL
+            )
+        """)
+
+    #confirmamos los cambios y cerramos
+    connection.commit()
+    connection.close()
+
+def create_user(username, password)-> bool:
+
+    #guardamos el salt y el hash
+    salt, password_hash = hash_password(password)
+
+    #nos conectamos a la base y preparamos el cursor para las intrucciones
+    connection = sqlite3.connect(DB_NAME)
+    cursor = connection.cursor()
+
+    try:
+        #guardamos los valores encriptados en la base de datos
+        cursor.execute("""
+            INSERT INTO users (username, salt, password_hash, iterations)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(username) DO NOTHING
+        """, (username, salt, password_hash, ITERATIONS))
+
+        connection.commit()
+
+        #comprueba si ha habido una insercion o no 
+        return cursor.rowcount == 1
+
+    finally:
+        connection.close()
