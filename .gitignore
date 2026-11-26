@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# QRypto: local data and cryptographic secrets
+/data/
+*.db
+*.db-*
+*.sqlite3
+*.sqlite3-*
+*.pem
+*.key
