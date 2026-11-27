@@ -71,7 +71,7 @@ def get_user(username: str)-> tuple | None:
         """, (username,)
         )
 
-        #recupera el resultado de la ultima fila del SQL
+        #recupera el resultado la siguiente fila del SQL
         return cursor.fetchone()
 
     finally:
