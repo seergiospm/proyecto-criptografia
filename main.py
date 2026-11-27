@@ -1,8 +1,8 @@
 #libreria para crear la app web
-from flask import Flask, render_template
+from flask import Flask, render_template, request
 
 #importamos la base de datos
-from database import init_db
+from database import init_db, create_user
 
 #creamos la instancia y la almacenamos en app 
 app = Flask(__name__)
@@ -11,6 +11,33 @@ app = Flask(__name__)
 @app.route("/")
 def index():
     return render_template("index.html")
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+
+    if request.method == "POST":
+
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+
+        if not username or len(password) < 12:
+            return render_template(
+                "register.html",
+                message="Usuario obligatorio y contraseña de al menos 12 caracteres"
+            )
+
+        if create_user(username, password):
+            return render_template(
+                "register.html",
+                message="Usuario registrado correctamente"
+            )
+
+        return render_template(
+            "register.html",
+            message="El nombre de usuario ya existe"
+        )
+
+    return render_template("register.html")
 
 #main
 if __name__ == "__main__":
