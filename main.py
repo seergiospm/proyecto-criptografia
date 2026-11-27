@@ -17,6 +17,10 @@ app.secret_key = os.urandom(32)
 #decorador, establece index para atender las peticiones a la ruta "/"
 @app.route("/")
 def index():
+    #comprueba si tiene una cookie de inicio, sino te redirije a inicio/registro
+    if "username" in session:
+        return redirect(url_for("dashboard"))
+
     return render_template("index.html")
 
 @app.route("/register", methods=["GET", "POST"])
@@ -80,7 +84,7 @@ def dashboard():
 
     #comprobamos si existe un usuario en la cookie
     if "username" not in session:
-        return redirect(url_for("login"))
+        return redirect(url_for("index"))
 
     #mostramos el panel del usuario
     return render_template(
