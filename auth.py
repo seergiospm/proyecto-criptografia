@@ -32,14 +32,14 @@ def hash_password(password)-> tuple:
 
     return salt, password_hash
 
-def verify_password(password, salt, password_hash)-> bool:
+def verify_password(password, salt, password_hash, iterations)-> bool:
 
     #parametros para el mecanismo criptografico
     kdf = PBKDF2HMAC(
         algorithm=hashes.SHA256(),
         length=HASH_LENGTH,
         salt=salt,
-        iterations=ITERATIONS
+        iterations=iterations
         )
 
     try:
