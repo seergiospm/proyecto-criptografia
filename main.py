@@ -4,8 +4,15 @@ from flask import Flask, render_template, request
 #importamos la base de datos
 from database import init_db, create_user, authenticate_user
 
+#para la cookie de inicio de sesion 
+import os
+from flask import session, redirect, url_for
+
 #creamos la instancia y la almacenamos en app 
 app = Flask(__name__)
+
+#clave para la cookie
+app.secret_key = os.urandom(32)
 
 #decorador, establece index para atender las peticiones a la ruta "/"
 @app.route("/")
@@ -54,10 +61,11 @@ def login():
         #comprueba que coincida con la base de datos
         if authenticate_user(username, password):
 
-            return render_template(
-                "login.html",
-                message="Inicio de sesión correcto"
-            )
+            #eliminamos cualquier info anterior y guardamos el user que hemos iniciado
+            session.clear()
+            session["username"] = username
+
+            return redirect(url_for("dashboard"))
 
         #si devuelve False, no coinciden por lo tanto no es valido
         return render_template(
@@ -66,6 +74,19 @@ def login():
         )
 
     return render_template("login.html")
+
+@app.route("/dashboard")
+def dashboard():
+
+    #comprobamos si existe un usuario en la cookie
+    if "username" not in session:
+        return redirect(url_for("login"))
+
+    #mostramos el panel del usuario
+    return render_template(
+        "dashboard.html",
+        username=session["username"]
+    )
 
 #main
 if __name__ == "__main__":
