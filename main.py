@@ -17,15 +17,18 @@ def register():
 
     if request.method == "POST":
 
+        #solicitamos las variables usermane y password, para poder llamar a create_user
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
 
+        #comprobamos que cumpla los requisitos
         if not username or len(password) < 12:
             return render_template(
                 "register.html",
                 message="Usuario obligatorio y contraseña de al menos 12 caracteres"
             )
 
+        #registramos al usuario
         if create_user(username, password):
             return render_template(
                 "register.html",
