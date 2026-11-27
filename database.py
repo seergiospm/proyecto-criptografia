@@ -2,7 +2,7 @@
 import sqlite3
 
 #importamos las funciones criptograficas de auth
-from auth import hash_password, ITERATIONS
+from auth import hash_password, verify_password, ITERATIONS
 
 #nombre de la base de datos
 DB_NAME = "qrypto.db"
@@ -56,7 +56,7 @@ def create_user(username, password)-> bool:
     finally:
         connection.close()
 
-def get_user(username: str):
+def get_user(username: str)-> tuple | None:
 
     #nos conectamos a la base y preparamos el cursor para las intrucciones 
     connection = sqlite3.connect(DB_NAME)
@@ -76,3 +76,20 @@ def get_user(username: str):
 
     finally:
         connection.close()
+
+def authenticate_user(username, password)-> bool:
+
+    #obtenemos las variables de la base de datos
+    user = get_user(username)
+
+    #si no existe el usuario, retornamos False
+    if user is None:
+        return False
+
+    #distribuimos los valores de la tupla
+    salt=user[2]
+    password_hash=user[3]
+    iterations=user[4]  
+
+    #commprobamos la contraseña y devolvemos si es correcta o no
+    return verify_password(password, salt, password_hash, iterations)
