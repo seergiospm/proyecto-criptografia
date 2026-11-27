@@ -40,7 +40,7 @@ def create_user(username, password)-> bool:
     cursor = connection.cursor()
 
     try:
-        #guardamos los valores encriptados en la base de datos
+        #guardamos el salt y el hash de la contraseña
         cursor.execute("""
             INSERT INTO users (username, salt, password_hash, iterations)
             VALUES (?, ?, ?, ?)
