@@ -92,6 +92,15 @@ def dashboard():
         username=session["username"]
     )
 
+@app.route("/logout", methods=["POST"])
+def logout():
+
+    #eliminamos la información de la sesión
+    session.clear()
+
+    #redirigimos a la página principal
+    return redirect(url_for("index"))
+
 #main
 if __name__ == "__main__":
     init_db()
