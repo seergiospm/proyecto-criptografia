@@ -2,7 +2,7 @@
 from flask import Flask, render_template, request
 
 #importamos la base de datos
-from database import init_db, create_user
+from database import init_db, create_user, authenticate_user
 
 #creamos la instancia y la almacenamos en app 
 app = Flask(__name__)
@@ -41,6 +41,31 @@ def register():
         )
 
     return render_template("register.html")
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+
+    if request.method == "POST":
+
+        #extrae los valores para authenticate_user
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+
+        #comprueba que coincida con la base de datos
+        if authenticate_user(username, password):
+
+            return render_template(
+                "login.html",
+                message="Inicio de sesión correcto"
+            )
+
+        #si devuelve False, no coinciden por lo tanto no es valido
+        return render_template(
+            "login.html",
+            message="Usuario o contraseña incorrectos"
+        )
+
+    return render_template("login.html")
 
 #main
 if __name__ == "__main__":

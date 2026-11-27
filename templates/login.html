@@ -1,1 +1,33 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Login - QRypto</title>
+</head>
+<body>
 
+    <h1>Iniciar sesión</h1>
+
+    <form action="/login" method="POST">
+
+        <label>Nombre de usuario:</label>
+        <input type="text" name="username" required>
+
+        <br><br>
+
+        <label>Contraseña:</label>
+        <input type="password" name="password"
+               autocomplete="current-password" required>
+
+        <br><br>
+
+        <button type="submit">Iniciar sesión</button>
+
+    </form>
+
+    <p>{{ message }}</p>
+
+    <a href="/">Volver al inicio</a>
+
+</body>
+</html>
