@@ -45,12 +45,34 @@ def create_user(username, password)-> bool:
             INSERT INTO users (username, salt, password_hash, iterations)
             VALUES (?, ?, ?, ?)
             ON CONFLICT(username) DO NOTHING
-        """, (username, salt, password_hash, ITERATIONS))
+        """, (username, salt, password_hash, ITERATIONS)
+        )
 
         connection.commit()
 
         #comprueba si ha habido una insercion o no 
         return cursor.rowcount == 1
+
+    finally:
+        connection.close()
+
+def get_user(username: str):
+
+    #nos conectamos a la base y preparamos el cursor para las intrucciones 
+    connection = sqlite3.connect(DB_NAME)
+    cursor = connection.cursor()
+
+    try:
+        #seleccionamos el usuario
+        cursor.execute("""
+            SELECT id, username, salt, password_hash, iterations
+            FROM users
+            WHERE username = ?
+        """, (username,)
+        )
+
+        #recupera el resultado de la ultima fila del SQL
+        return cursor.fetchone()
 
     finally:
         connection.close()
