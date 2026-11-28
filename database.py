@@ -154,9 +154,44 @@ def insert_qr_request(qr_request: dict) -> bool:
         connection.close()
 
 
+#recuperamos una solicitud QR a partir del hash del token
+def get_qr_request(token_hash: bytes) -> dict | None:
+
+    #nos conectamos a la base de datos
+    connection = sqlite3.connect(DB_NAME)
+
+    #permitimos acceder a los campos por su nombre
+    connection.row_factory = sqlite3.Row
+
+    cursor = connection.cursor()
+
+    try:
+
+        #buscamos la solicitud mediante el hash del token
+        cursor.execute("""
+            SELECT *
+            FROM qr_requests
+            WHERE token_hash = ?
+        """, (token_hash,))
+
+        #recuperamos la solicitud
+        qr_request = cursor.fetchone()
+
+        #comprobamos si existe
+        if qr_request is None:
+            return None
+
+        #devolvemos los datos como diccionario
+        return dict(qr_request)
+
+    finally:
+        connection.close()
+
+
 if __name__ == "__main__":
 
     from qr_services import create_qr_request
+    from qr_utils import generate_token, hash_token
     from key_manager import generate_aes_key
 
     init_db()
@@ -166,5 +201,21 @@ if __name__ == "__main__":
     qr_request = create_qr_request(aes_key)
 
     print("Primera insercion:", insert_qr_request(qr_request))
-
     print("Insercion duplicada:", insert_qr_request(qr_request))
+
+    #recuperamos la solicitud utilizando el token original
+    token_hash = hash_token(qr_request["token"])
+
+    recovered_request = get_qr_request(token_hash)
+
+    print("Solicitud encontrada:", recovered_request is not None)
+
+    print("Datos correctos:", recovered_request is not None
+          and recovered_request["request_ciphertext"]
+          == qr_request["request_ciphertext"])
+
+    #buscamos una solicitud inexistente
+    invalid_token = generate_token()
+
+    print("Solicitud inexistente:",
+          get_qr_request(hash_token(invalid_token)) is None)
