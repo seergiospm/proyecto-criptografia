@@ -1,3 +1,11 @@
+# librerias para generar y guardar claves rsa en el servidor
+import os
+from pathlib import Path
+
+# serializacion de claves privadas en un archivo .pem
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+
 # importamos AES-GCM
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -5,6 +13,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 AES_KEY_LENGTH = 256
 
 
+# generador de claves AESGCM
 def generate_aes_key() -> bytes:
 
     key = AESGCM.generate_key(bit_length=AES_KEY_LENGTH)
@@ -12,6 +21,7 @@ def generate_aes_key() -> bytes:
     return key
 
 
+# encriptacion y desencriptacion de AESGCM
 def encrypt_aes_gcm(
     key: bytes, nonce: bytes, plaintext: bytes, associated_data: bytes
 ) -> bytes:
@@ -43,10 +53,70 @@ def decrypt_aes_gcm(
 
     cipher = AESGCM(key)
 
-    plaintext = cipher.decrypt(
-        nonce,
-        ciphertext_and_tag,
-        associated_data,
-    )
+    plaintext = cipher.decrypt(nonce, ciphertext_and_tag, associated_data)
 
     return plaintext
+
+
+# generacion y guardado de claves RSA
+def generate_rsa_private_key():
+    """Genera una clave privada RSA y su parte pública."""
+
+    return rsa.generate_private_key(
+        public_exponent=65537,
+        key_size=3072,
+    )
+
+
+# serializacion de claves rsa en instance/keys para mantener los datos
+# esto puede hacerse sin encriptar la clave privada pero seria menos seguro
+def save_rsa_private_key(private_key, path, password: bytes):
+    """Guarda la clave privada cifrada con contraseña, sin sobrescribir archivos."""
+
+    if not password:
+        raise ValueError("La contraseña no puede estar vacía")
+    # encripta la clave privada de rsa con encriptacion AES-256-CBC con PBKDF2
+    pem = private_key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.BestAvailableEncryption(password),
+    )
+
+    # O_EXCL impide sobrescribir una clave existente.
+    # 0o600 permite leer y escribir únicamente al propietario.
+    descriptor = os.open(
+        path,
+        os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+        0o600,
+    )
+
+    with os.fdopen(descriptor, "wb") as file:
+        file.write(pem)
+
+
+def load_rsa_private_key(path, password: bytes):
+    """Carga una clave privada RSA protegida con contraseña."""
+
+    pem = Path(path).read_bytes()
+
+    private_key = serialization.load_pem_private_key(
+        pem,
+        password=password,
+    )
+
+    if not isinstance(private_key, rsa.RSAPrivateKey):
+        raise ValueError("El archivo no contiene una clave RSA")
+
+    if private_key.key_size != 3072:
+        raise ValueError("Se esperaba una clave RSA de 3072 bits")
+
+    return private_key
+
+
+def export_rsa_public_key(private_key) -> bytes:
+    """Obtiene la clave pública en formato PEM."""
+
+    return private_key.public_key().public_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
