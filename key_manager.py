@@ -12,6 +12,18 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 # constante de la longitud de la clave AES
 AES_KEY_LENGTH = 256
 
+#longitud del nonce en B
+NONCE_LENGTH = 12
+
+#conjunto de nonces utilizados durante la ejecucion del servidor
+used_nonces = set()
+
+#bloqueo para garantizar la exclusion mutua
+nonce_lock = Lock()
+
+#para gestionar el acceso simultaneo al conjunto de nonces
+from threading import Lock
+
 
 # generador de claves AESGCM
 def generate_aes_key() -> bytes:
@@ -19,6 +31,25 @@ def generate_aes_key() -> bytes:
     key = AESGCM.generate_key(bit_length=AES_KEY_LENGTH)
 
     return key
+
+#generamos un nonce que no haya sido utilizado anteriormente
+def generate_nonce() -> bytes:
+
+    #garantizamos que solo una peticion pueda acceder al conjunto a la vez
+    with nonce_lock:
+
+        #generamos 12 bytes aleatorios criptograficamente seguros
+        nonce = os.urandom(NONCE_LENGTH)
+
+        #si el nonce ya ha sido utilizado generamos otro
+        while nonce in used_nonces:
+
+            nonce = os.urandom(NONCE_LENGTH)
+
+        #registramos el nonce para evitar su reutilizacion
+        used_nonces.add(nonce)
+
+        return nonce
 
 
 # encriptacion y desencriptacion de AESGCM
