@@ -8,11 +8,17 @@ from database import init_db, create_user, authenticate_user
 import os
 from flask import session, redirect, url_for
 
+#importamos la generacion de la clave AES
+from key_manager import generate_aes_key
+
 #creamos la instancia y la almacenamos en app 
 app = Flask(__name__)
 
 #clave para la cookie
 app.secret_key = os.urandom(32)
+
+#clave para el cifrado de las solicitudes
+aes_key = generate_aes_key()
 
 #decorador, establece index para atender las peticiones a la ruta "/"
 @app.route("/")
