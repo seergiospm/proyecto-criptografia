@@ -39,3 +39,30 @@ def create_qr_request(aes_key: bytes):
         browser_secret_hash,
         expires_at
     )
+
+    #informacion de la operacion solicitada
+    message = b"Solicitud de inicio de sesion mediante QR"
+
+    #generamos un nonce
+    nonce = generate_nonce()
+
+    #ciframos y autenticamos la informacion de la solicitud
+    ciphertext = encrypt_aes_gcm(
+        aes_key,
+        nonce,
+        message,
+        aad
+    )
+
+    #devolvemos los datos de la solicitud
+    return {
+        "token": token,
+        "browser_secret": browser_secret,
+        "token_hash": token_hash,
+        "browser_secret_hash": browser_secret_hash,
+        "created_at": created_at,
+        "expires_at": expires_at,
+        "status": "pending",
+        "request_nonce": nonce,
+        "request_ciphertext": ciphertext
+    }

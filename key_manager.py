@@ -9,6 +9,9 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 # importamos AES-GCM
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+#para gestionar el acceso simultaneo al conjunto de nonces
+from threading import Lock
+
 # constante de la longitud de la clave AES
 AES_KEY_LENGTH = 256
 
@@ -20,9 +23,6 @@ used_nonces = set()
 
 #bloqueo para garantizar la exclusion mutua
 nonce_lock = Lock()
-
-#para gestionar el acceso simultaneo al conjunto de nonces
-from threading import Lock
 
 
 # generador de claves AESGCM
