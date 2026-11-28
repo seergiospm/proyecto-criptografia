@@ -1,5 +1,9 @@
+# encriptacion de claves publicas
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding
+
+# protocolo de encriptar despues de firmar
+from key_manager import encrypt_aes_gcm, decrypt_aes_gcm
 
 OAEP_LABEL = b"qrypto-channel-v1"
 
@@ -71,3 +75,120 @@ def verify_signature(
         ),
         hashes.SHA256(),
     )
+
+
+# protocolo de firmar y despues encriptar
+# al definir tamaños de las partes del mensajes evitas ambigüedad
+# se busca encriptar las coas y que no haya colision entre unos mensajes y otros
+
+MAX_MESSAGE_SIZE = 64 * 1024
+SIGNATURE_CONTEXT = b"qrypto-signed-message-v1"
+
+
+def build_signature_input(
+    message: bytes,
+    associated_data: bytes,
+) -> bytes:
+    """Une contexto, datos asociados y mensaje sin ambigüedad."""
+
+    return (
+        SIGNATURE_CONTEXT
+        + len(associated_data).to_bytes(4, "big")
+        + associated_data
+        + len(message).to_bytes(4, "big")
+        + message
+    )
+
+
+def sign_and_encrypt(
+    signing_private_key,
+    aes_key: bytes,
+    nonce: bytes,
+    message: bytes,
+    associated_data: bytes,
+) -> bytes:
+    """Firma el mensaje y cifra el paquete con AES-GCM."""
+
+    if len(message) > MAX_MESSAGE_SIZE:
+        raise ValueError("Mensaje demasiado grande")
+
+    if len(associated_data) > MAX_MESSAGE_SIZE:
+        raise ValueError("Datos asociados demasiado grandes")
+
+    signature_input = build_signature_input(
+        message,
+        associated_data,
+    )
+
+    signature = sign_message(
+        signing_private_key,
+        signature_input,
+    )
+
+    package = len(message).to_bytes(4, "big") + message + signature
+
+    return encrypt_aes_gcm(
+        aes_key,
+        nonce,
+        package,
+        associated_data,
+    )
+
+
+def decrypt_and_verify(
+    signing_public_key,
+    aes_key: bytes,
+    nonce: bytes,
+    encrypted_package: bytes,
+    associated_data: bytes,
+) -> bytes:
+    """Descifra y devuelve el mensaje solo si su firma es válida."""
+
+    if len(associated_data) > MAX_MESSAGE_SIZE:
+        raise ValueError("Datos asociados demasiado grandes")
+
+    signature_size = signing_public_key.key_size // 8
+
+    # 4 bytes de longitud + mensaje + firma + tag GCM.
+    maximum_size = 4 + MAX_MESSAGE_SIZE + signature_size + 16
+
+    if len(encrypted_package) > maximum_size:
+        raise ValueError("Paquete demasiado grande")
+
+    # Si el tag no es válido, esta llamada lanza InvalidTag.
+    package = decrypt_aes_gcm(
+        aes_key,
+        nonce,
+        encrypted_package,
+        associated_data,
+    )
+
+    if len(package) < 4 + signature_size:
+        raise ValueError("Paquete incompleto")
+
+    message_size = int.from_bytes(package[:4], "big")
+
+    if message_size > MAX_MESSAGE_SIZE:
+        raise ValueError("Mensaje demasiado grande")
+
+    expected_size = 4 + message_size + signature_size
+
+    if len(package) != expected_size:
+        raise ValueError("Longitud del paquete incorrecta")
+
+    message = package[4 : 4 + message_size]
+    signature = package[4 + message_size :]
+
+    signature_input = build_signature_input(
+        message,
+        associated_data,
+    )
+
+    # Si la firma no es válida, lanza InvalidSignature.
+    verify_signature(
+        signing_public_key,
+        signature_input,
+        signature,
+    )
+
+    return message
