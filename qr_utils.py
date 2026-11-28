@@ -36,3 +36,23 @@ def hash_token(token: str) -> bytes:
 
     #obtenemos el hash 
     return digest.finalize()
+
+#construimos los datos asociados que se autenticaran mediante AESGCM
+def build_aad(
+    purpose: str,
+    token_hash: bytes,
+    browser_secret_hash: bytes,
+    expires_at: int
+) -> bytes:
+
+    #unimos el contexto y los datos de la solicitud
+    aad = (
+        b"qrypto-v1|"
+        + purpose.encode("utf-8")
+        + b"|"
+        + token_hash
+        + browser_secret_hash
+        + expires_at.to_bytes(8, "big")
+    )
+
+    return aad
