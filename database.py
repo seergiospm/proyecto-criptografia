@@ -26,6 +26,25 @@ def init_db():
             )
         """)
 
+    #creamos la tabla de solicitudes QR (si no existe)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS qr_requests (
+            token_hash BLOB PRIMARY KEY NOT NULL,
+            browser_secret_hash BLOB NOT NULL,
+            created_at INTEGER NOT NULL,
+            expires_at INTEGER NOT NULL,
+
+            status TEXT NOT NULL DEFAULT 'pending'
+                CHECK(status IN ('pending', 'approved', 'consumed')),
+
+            request_nonce BLOB NOT NULL,
+            request_ciphertext BLOB NOT NULL,
+
+            receipt_nonce BLOB,
+            receipt_ciphertext BLOB
+        )
+        """)
+
     #confirmamos los cambios y cerramos
     connection.commit()
     connection.close()
