@@ -112,3 +112,59 @@ def authenticate_user(username, password)-> bool:
 
     #commprobamos la contraseña y devolvemos si es correcta o no
     return verify_password(password, salt, password_hash, iterations)
+
+#almacenamos una nueva solicitud QR en la base de datos
+def insert_qr_request(qr_request: dict) -> bool:
+
+    #nos conectamos a la base de datos
+    connection = sqlite3.connect(DB_NAME)
+    cursor = connection.cursor()
+
+    try:
+
+        #insertamos los datos de la solicitud
+        cursor.execute("""
+            INSERT INTO qr_requests (
+                token_hash,
+                browser_secret_hash,
+                created_at,
+                expires_at,
+                status,
+                request_nonce,
+                request_ciphertext
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(token_hash) DO NOTHING
+        """, (
+            qr_request["token_hash"],
+            qr_request["browser_secret_hash"],
+            qr_request["created_at"],
+            qr_request["expires_at"],
+            qr_request["status"],
+            qr_request["request_nonce"],
+            qr_request["request_ciphertext"]
+        ))
+
+        connection.commit()
+
+        #comprobamos si se ha insertado la solicitud
+        return cursor.rowcount == 1
+
+    finally:
+        connection.close()
+
+
+if __name__ == "__main__":
+
+    from qr_services import create_qr_request
+    from key_manager import generate_aes_key
+
+    init_db()
+
+    aes_key = generate_aes_key()
+
+    qr_request = create_qr_request(aes_key)
+
+    print("Primera insercion:", insert_qr_request(qr_request))
+
+    print("Insercion duplicada:", insert_qr_request(qr_request))
