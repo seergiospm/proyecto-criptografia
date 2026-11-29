@@ -15,6 +15,7 @@
     <p>Próximamente disponibles.</p>
 
     <form action="/logout" method="POST">
+        <input type="hidden" name="csrf" value="{{ session['csrf'] }}">
         <button type="submit">Cerrar sesión</button>
     </form>
 

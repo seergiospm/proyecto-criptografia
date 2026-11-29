@@ -10,11 +10,45 @@
 
     <h1>Inicio de sesion mediante QR</h1>
 
-    <p>Escanea el codigo QR para autorizar el acceso.</p>
+    {% if status == "pending" %}
 
-    <img src="{{ url_for('qr_image') }}" alt="Codigo QR">
+        <p>Escanea el codigo QR para autorizar el acceso.</p>
 
-    <p>La solicitud tiene una validez de 120 segundos.</p>
+        <img src="{{ url_for('qr_image') }}" alt="Codigo QR">
+
+        <p>Esperando autorizacion.</p>
+
+        <p>La solicitud tiene una validez de 120 segundos.</p>
+
+        <a href="{{ url_for('qr_wait') }}">
+            Actualizar estado
+        </a>
+
+    {% elif status == "approved" %}
+
+        <h2>Solicitud autorizada</h2>
+
+        <form action="{{ url_for('qr_consume') }}" method="POST">
+
+            <input type="hidden"
+                   name="csrf"
+                   value="{{ session['csrf'] }}">
+
+            <button type="submit">
+                Completar inicio de sesion
+            </button>
+
+        </form>
+
+    {% elif status == "consumed" %}
+
+        <p>La solicitud ya ha sido utilizada.</p>
+
+    {% else %}
+
+        <p>La solicitud ha caducado o no es valida.</p>
+
+    {% endif %}
 
     <a href="{{ url_for('index') }}">Volver</a>
 

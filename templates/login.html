@@ -9,6 +9,7 @@
     <h1>Iniciar sesión</h1>
 
     <form action="/login" method="POST">
+        <input type="hidden" name="csrf" value="{{ session['csrf'] }}">
 
         <label>Nombre de usuario:</label>
         <input type="text" name="username" required>

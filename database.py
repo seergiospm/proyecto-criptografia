@@ -288,3 +288,18 @@ def store_qr_consumption(qr_request: dict) -> bool:
 
     finally:
         connection.close()
+
+#eliminamos las solicitudes de ejecuciones anteriores
+def clear_qr_requests():
+
+    connection = sqlite3.connect(DB_NAME)
+    cursor = connection.cursor()
+
+    try:
+
+        cursor.execute("DELETE FROM qr_requests")
+
+        connection.commit()
+
+    finally:
+        connection.close()

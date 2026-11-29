@@ -21,9 +21,10 @@ from init_server_keys import KEYS_DIR
 from qr_services import (
     create_qr_request,
     get_valid_qr_request,
-    approve_qr_request
+    approve_qr_request,
+    consume_qr_request
 )
-from database import insert_qr_request
+from database import insert_qr_request, clear_qr_requests
 from qr_utils import generate_qr_image, hash_token, generate_token
 
 #para devolver la imagen desde flask
@@ -35,6 +36,13 @@ from hmac import compare_digest
 #creamos la instancia y la almacenamos en app 
 app = Flask(__name__)
 
+#configuracion de seguridad de las cookies
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
+#limitamos el tamaño de las peticiones
+app.config["MAX_CONTENT_LENGTH"] = 128 * 1024
+
 #clave para la cookie
 app.secret_key = os.urandom(32)
 
@@ -44,6 +52,28 @@ aes_key = generate_aes_key()
 #clave privada y publica para las firmas
 signing_private_key = None
 signing_public_key = None
+
+#protegemos los formularios de autenticacion
+@app.before_request
+def protect_auth_forms():
+
+    if request.method == "GET":
+
+        if "csrf" not in session:
+            session["csrf"] = generate_token()
+
+    if request.method == "POST":
+
+        if request.endpoint in ("register", "login", "logout"):
+
+            csrf = session.get("csrf")
+
+            if not csrf or not compare_digest(
+                csrf.encode("utf-8"),
+                request.form.get("csrf", "").encode("utf-8")
+            ):
+                abort(403)
+
 
 #decorador, establece index para atender las peticiones a la ruta "/"
 @app.route("/")
@@ -166,16 +196,50 @@ def qr_start():
     return redirect(url_for("qr_wait"))
 
 
-#mostramos la pagina de espera
+#recuperamos la solicitud vinculada al navegador
+def get_browser_qr_request():
+
+    token = session.get("qr_token")
+    browser_secret = session.get("browser_secret")
+
+    if token is None or browser_secret is None:
+        return None
+
+    #recuperamos y validamos la solicitud
+    qr_request = get_valid_qr_request(aes_key, token)
+
+    if qr_request is None:
+        return None
+
+    #comprobamos que corresponda al navegador original
+    if not compare_digest(
+        hash_token(browser_secret),
+        qr_request["browser_secret_hash"]
+    ):
+        return None
+
+    return qr_request
+
+
+#mostramos la pagina de espera y el estado de la solicitud
 @app.route("/qr/wait")
 def qr_wait():
 
-    token = session.get("qr_token")
+    if "username" in session:
+        return redirect(url_for("dashboard"))
 
-    if token is None:
-        return redirect(url_for("index"))
+    qr_request = get_browser_qr_request()
 
-    return render_template("qr_wait.html")
+    if qr_request is None:
+        return render_template(
+            "qr_wait.html",
+            status="expired"
+        ), 200, {"Cache-Control": "no-store"}
+
+    return render_template(
+        "qr_wait.html",
+        status=qr_request["status"]
+    ), 200, {"Cache-Control": "no-store"}
 
 
 #devolvemos la imagen del codigo QR
@@ -283,6 +347,55 @@ def qr_approve(token):
              "Referrer-Policy": "no-referrer"}
 
 
+#completamos el inicio de sesion mediante QR
+@app.route("/qr/consume", methods=["POST"])
+def qr_consume():
+
+    if "username" in session:
+        return redirect(url_for("dashboard"))
+
+    #comprobamos el token csrf
+    csrf = session.get("csrf")
+
+    if not csrf or not compare_digest(
+        csrf.encode("utf-8"),
+        request.form.get("csrf", "").encode("utf-8")
+    ):
+        abort(403)
+
+    #recuperamos los datos del navegador
+    token = session.get("qr_token")
+    browser_secret = session.get("browser_secret")
+
+    if token is None or browser_secret is None:
+        abort(403)
+
+    #comprobamos que la clave publica este disponible
+    if signing_public_key is None:
+        abort(503)
+
+    #consumimos la solicitud y recuperamos el usuario
+    username = consume_qr_request(
+        aes_key,
+        signing_public_key,
+        token,
+        browser_secret
+    )
+
+    if username is None:
+        abort(409)
+
+    #eliminamos los datos anteriores de la sesion
+    session.clear()
+
+    #establecemos la nueva sesion autenticada
+    session["username"] = username
+
+    print("Inicio de sesion QR completado correctamente")
+
+    return redirect(url_for("dashboard"))
+
+
 #main
 if __name__ == "__main__":
 
@@ -315,5 +428,6 @@ if __name__ == "__main__":
     print("Clave RSA de firma cargada correctamente")
 
     init_db()
+    clear_qr_requests()
 
     app.run()
