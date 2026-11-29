@@ -188,6 +188,50 @@ def get_qr_request(token_hash: bytes) -> dict | None:
         connection.close()
 
 
+#guardamos el justificante y autorizamos la solicitud
+def store_qr_approval(
+    qr_request: dict,
+    receipt_nonce: bytes,
+    receipt_ciphertext: bytes
+) -> bool:
+
+    connection = sqlite3.connect(DB_NAME)
+    cursor = connection.cursor()
+
+    try:
+
+        #actualizamos la solicitud si sigue pendiente y no ha caducado
+        cursor.execute("""
+            UPDATE qr_requests
+            SET status = 'approved',
+                receipt_nonce = ?,
+                receipt_ciphertext = ?
+            WHERE token_hash = ?
+                AND status = 'pending'
+                AND expires_at > CAST(strftime('%s', 'now') AS INTEGER)
+                AND expires_at = ?
+                AND browser_secret_hash = ?
+                AND request_nonce = ?
+                AND request_ciphertext = ?
+        """, (
+            receipt_nonce,
+            receipt_ciphertext,
+            qr_request["token_hash"],
+            qr_request["expires_at"],
+            qr_request["browser_secret_hash"],
+            qr_request["request_nonce"],
+            qr_request["request_ciphertext"]
+        ))
+
+        connection.commit()
+
+        #comprobamos si se ha autorizado la solicitud
+        return cursor.rowcount == 1
+
+    finally:
+        connection.close()
+
+
 if __name__ == "__main__":
 
     from qr_services import create_qr_request
