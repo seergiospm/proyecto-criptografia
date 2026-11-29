@@ -8,11 +8,21 @@ from database import init_db, create_user, authenticate_user
 import os
 from flask import session, redirect, url_for
 
-#importamos la generacion de la clave AES
-from key_manager import generate_aes_key
+#importamos las funciones para gestionar las claves
+from key_manager import generate_aes_key, load_rsa_private_key
+
+#para solicitar la contraseña sin mostrarla
+from getpass import getpass
+
+#directorio donde se almacenan las claves rsa
+from init_server_keys import KEYS_DIR
 
 #funciones para generar y almacenar las solicitudes QR
-from qr_services import create_qr_request, get_valid_qr_request
+from qr_services import (
+    create_qr_request,
+    get_valid_qr_request,
+    approve_qr_request
+)
 from database import insert_qr_request
 from qr_utils import generate_qr_image, hash_token, generate_token
 
@@ -30,6 +40,10 @@ app.secret_key = os.urandom(32)
 
 #clave para el cifrado de las solicitudes
 aes_key = generate_aes_key()
+
+#clave privada y publica para las firmas
+signing_private_key = None
+signing_public_key = None
 
 #decorador, establece index para atender las peticiones a la ruta "/"
 @app.route("/")
@@ -204,7 +218,102 @@ def qr_image():
     )
 
 
+#permitimos autorizar una solicitud desde una sesion autenticada
+@app.route("/approve/<token>", methods=["GET", "POST"])
+def qr_approve(token):
+
+    #comprobamos que el usuario este autenticado
+    if "username" not in session:
+        return redirect(url_for("login"))
+
+    #recuperamos y validamos la solicitud
+    qr_request = get_valid_qr_request(aes_key, token)
+
+    if qr_request is None:
+        abort(404)
+
+    #comprobamos que la solicitud siga pendiente
+    if qr_request["status"] != "pending":
+        abort(409)
+
+    if request.method == "POST":
+
+        #comprobamos el token csrf del formulario
+        csrf = session.get("csrf")
+
+        if not csrf or not compare_digest(
+            csrf.encode("utf-8"),
+            request.form.get("csrf", "").encode("utf-8")
+        ):
+            abort(403)
+
+        #comprobamos que la clave de firma este disponible
+        if signing_private_key is None:
+            abort(503)
+
+        #autorizamos la solicitud mediante el usuario autenticado
+        if not approve_qr_request(
+            aes_key,
+            signing_private_key,
+            token,
+            session["username"]
+        ):
+            abort(409)
+
+        #mostramos el resultado sin revelar datos secretos
+        print("Autorizacion correcta: justificante RSA-PSS verificado y protegido con AES-GCM")
+
+        return render_template(
+            "qr_approve.html",
+            approved=True
+        ), 200, {"Cache-Control": "no-store",
+                 "Referrer-Policy": "no-referrer"}
+
+    #generamos el token csrf si no existe
+    if "csrf" not in session:
+        session["csrf"] = generate_token()
+
+    #mostramos la pagina de confirmacion
+    return render_template(
+        "qr_approve.html",
+        token=token,
+        username=session["username"],
+        approved=False
+    ), 200, {"Cache-Control": "no-store",
+             "Referrer-Policy": "no-referrer"}
+
+
 #main
 if __name__ == "__main__":
+
+    #solicitamos la contraseña de las claves rsa
+    password = getpass(
+        "Contraseña de las claves del servidor: "
+    ).encode("utf-8")
+
+    try:
+
+        #recuperamos la clave privada de firma
+        signing_private_key = load_rsa_private_key(
+            KEYS_DIR / "server_signing_private.pem",
+            password
+        )
+
+        #obtenemos la clave publica
+        signing_public_key = signing_private_key.public_key()
+
+    except (OSError, ValueError, TypeError):
+
+        print("No se ha podido cargar la clave RSA")
+        raise SystemExit(1)
+
+    finally:
+
+        #eliminamos la referencia a la contraseña
+        del password
+
+    print("Clave RSA de firma cargada correctamente")
+
     init_db()
+
     app.run()

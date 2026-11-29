@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <title>QRypto - Autorizacion</title>
+</head>
+
+<body>
+
+    {% if approved %}
+
+        <h1>Solicitud autorizada</h1>
+
+        <p>Ya puedes volver al navegador original.</p>
+
+        <a href="{{ url_for('dashboard') }}">
+            Volver al panel
+        </a>
+
+    {% else %}
+
+        <h1>Autorizar inicio de sesion</h1>
+
+        <p>Usuario: {{ username }}</p>
+
+        <p>Se ha solicitado iniciar sesion en otro dispositivo.</p>
+
+        <p>Autoriza solamente si has solicitado tu mismo el acceso.</p>
+
+        <form action="{{ url_for('qr_approve', token=token) }}"
+              method="POST">
+
+            <input type="hidden"
+                   name="csrf"
+                   value="{{ session['csrf'] }}">
+
+            <button type="submit">
+                Autorizar acceso
+            </button>
+
+        </form>
+
+        <a href="{{ url_for('dashboard') }}">Cancelar</a>
+
+    {% endif %}
+
+</body>
+
+</html>
