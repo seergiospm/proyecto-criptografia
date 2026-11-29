@@ -25,6 +25,7 @@ from qr_services import (
     validate_qr_request,
     consume_qr_request,
 )
+from qr_utils import build_aad, hash_token
 from server_sessions import ServerSession
 
 
@@ -87,7 +88,8 @@ class SecurityTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         return self.session_data(client)
 
-    def test_local_http_and_csrf_and_host_validation(self):
+    def test_ataque_csrf_host_y_origen_remoto_rechazados(self):
+        """Comprueba CSRF, Host inválido y acceso desde una IP remota."""
         self.assertEqual(
             self.client.get("/", base_url=BASE_URL).status_code, 200
         )
@@ -108,7 +110,8 @@ class SecurityTests(unittest.TestCase):
             403,
         )
 
-    def test_cookie_is_opaque_and_session_is_encrypted(self):
+    def test_cookie_opaca_y_datos_de_sesion_cifrados(self):
+        """Comprueba que la cookie no contiene los datos de sesión en claro."""
         response = self.client.get("/", base_url=BASE_URL)
         header = response.headers["Set-Cookie"]
         for flag in ("HttpOnly", "SameSite=Lax", "Path=/"):
@@ -122,7 +125,8 @@ class SecurityTests(unittest.TestCase):
         csrf = self.session_data(self.client)["csrf"]
         self.assertNotIn(csrf.encode(), row["ciphertext"])
 
-    def test_rotation_logout_and_stale_request(self):
+    def test_rotacion_logout_y_reutilizacion_de_cookie_revocada(self):
+        """Comprueba que cerrar sesión revoca la cookie copiada anteriormente."""
         self.client.get("/login", base_url=BASE_URL)
         name = main.app.config["SESSION_COOKIE_NAME"]
         old_id = self.client.get_cookie(name).value
@@ -153,7 +157,8 @@ class SecurityTests(unittest.TestCase):
             thief.get("/dashboard", base_url=BASE_URL).status_code, 302
         )
 
-    def test_manipulated_and_expired_sessions_rejected(self):
+    def test_ataque_sesion_manipulada_o_caducada_rechazada(self):
+        """Comprueba el rechazo de datos de sesión alterados o caducados."""
         self.login(self.client)
         name = main.app.config["SESSION_COOKIE_NAME"]
         sid = self.client.get_cookie(name).value
@@ -175,7 +180,8 @@ class SecurityTests(unittest.TestCase):
                 self.client.get("/dashboard", base_url=BASE_URL).status_code, 302
             )
 
-    def test_qr_flow_and_repeated_consumption(self):
+    def test_flujo_qr_valido_y_consumo_unico(self):
+        """Comprueba autorización válida y rechazo de una segunda consumición."""
         self.login(self.client)
         browser_b = main.app.test_client()
         data = self.start_qr(browser_b)
@@ -210,7 +216,8 @@ class SecurityTests(unittest.TestCase):
             main.aes_key, main.signing_public_key, token, data["browser_secret"]
         ))
 
-    def test_demo_tabs_share_browser_but_not_session(self):
+    def test_demo_dos_pestanas_mantienen_sesiones_independientes(self):
+        """Comprueba que los puertos de demo no comparten la sesión."""
         manual_url = "http://localhost:5000"
         qr_url = "http://localhost:5001"
         name = main.app.config["SESSION_COOKIE_NAME"]
@@ -292,7 +299,8 @@ class SecurityTests(unittest.TestCase):
                 self.client.get("/dashboard", base_url=qr_url).status_code, 200
             )
 
-    def test_qr_expiration_and_ciphertext_manipulation(self):
+    def test_ataque_solicitud_qr_caducada_o_ciphertext_alterado(self):
+        """Comprueba el rechazo de solicitudes QR caducadas o manipuladas."""
         expired_time = time.time() - 121
         with patch("qr_services.time.time", return_value=expired_time):
             expired = create_qr_request(main.aes_key)
@@ -303,7 +311,101 @@ class SecurityTests(unittest.TestCase):
         request["request_ciphertext"] = bytes(changed)
         self.assertFalse(validate_qr_request(main.aes_key, request))
 
-    def test_wrong_password_and_aes_key(self):
+    def test_ataque_tag_gcm_alterado_rechazado(self):
+        """Comprueba que modificar el tag de autenticación invalida el descifrado."""
+        key = generate_aes_key()
+        nonce = generate_nonce()
+        ciphertext = encrypt_aes_gcm(key, nonce, b"mensaje de prueba", b"contexto")
+        changed = bytearray(ciphertext)
+        changed[-1] ^= 1
+
+        with self.assertRaises(InvalidTag):
+            decrypt_aes_gcm(key, nonce, bytes(changed), b"contexto")
+
+    def test_ataque_aad_modificado_rechazado(self):
+        """Comprueba que cambiar el contexto autenticado invalida la solicitud."""
+        request = create_qr_request(main.aes_key)
+        request["expires_at"] += 1
+        self.assertFalse(validate_qr_request(main.aes_key, request))
+
+    def test_ataque_reutilizacion_de_nonce_detectada(self):
+        """Comprueba que el generador evita repetir un nonce ya usado."""
+        import key_manager
+
+        previous_nonce = generate_nonce()
+        replacement_nonce = b"\x00" * 12
+        while replacement_nonce in key_manager.used_nonces:
+            replacement_nonce = bytes(
+                (replacement_nonce[0] + 1,) + replacement_nonce[1:]
+            )
+
+        with patch(
+            "key_manager.os.urandom",
+            side_effect=[previous_nonce, replacement_nonce],
+        ):
+            self.assertEqual(generate_nonce(), replacement_nonce)
+
+    def test_ataque_firma_de_justificante_alterada_rechazada(self):
+        """Comprueba que una firma inválida impide completar el login QR."""
+        self.login(self.client)
+        browser_b = main.app.test_client()
+        data = self.start_qr(browser_b)
+        token = data["qr_token"]
+        approval_url = "/approve/" + token
+
+        self.assertEqual(self.client.get(
+            approval_url, base_url=BASE_URL
+        ).status_code, 200)
+        csrf_a = self.session_data(self.client)["csrf"]
+        self.assertEqual(self.client.post(
+            approval_url, base_url=BASE_URL, data={"csrf": csrf_a}
+        ).status_code, 200)
+
+        request = database.get_qr_request(hash_token(token))
+        receipt_aad = build_aad(
+            "receipt",
+            request["token_hash"],
+            request["browser_secret_hash"],
+            request["expires_at"],
+        )
+        package = decrypt_aes_gcm(
+            main.aes_key,
+            request["receipt_nonce"],
+            request["receipt_ciphertext"],
+            receipt_aad,
+        )
+        message_length = int.from_bytes(package[:4], "big")
+        signature_offset = 4 + message_length
+        altered_package = bytearray(package)
+        altered_package[signature_offset] ^= 1
+
+        replacement_nonce = generate_nonce()
+        altered_ciphertext = encrypt_aes_gcm(
+            main.aes_key,
+            replacement_nonce,
+            bytes(altered_package),
+            receipt_aad,
+        )
+        self.keeper.execute(
+            """
+            UPDATE qr_requests
+            SET receipt_nonce = ?, receipt_ciphertext = ?
+            WHERE token_hash = ?
+            """,
+            (replacement_nonce, altered_ciphertext, request["token_hash"]),
+        )
+        self.keeper.commit()
+
+        response = browser_b.post(
+            "/qr/consume",
+            base_url=BASE_URL,
+            data={"csrf": data["csrf"]},
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertNotIn("username", self.session_data(browser_b))
+
+    def test_credencial_incorrecta_y_clave_aes_incorrecta_rechazadas(self):
+        """Comprueba rechazo de contraseña errónea y clave de descifrado ajena."""
         user = database.get_user("alice")
         self.assertFalse(verify_password("wrong-password", user[2], user[3], user[4]))
         key = generate_aes_key()
@@ -312,7 +414,8 @@ class SecurityTests(unittest.TestCase):
         with self.assertRaises(InvalidTag):
             decrypt_aes_gcm(generate_aes_key(), nonce, ciphertext, b"context")
 
-    def test_altered_signature_rejected(self):
+    def test_firma_alterada_rechazada_por_verificador(self):
+        """Comprueba que una firma RSA-PSS modificada no verifica."""
         message = b"relevant-approval"
         signature = bytearray(sign_message(self.signing_key, message))
         signature[0] ^= 1
