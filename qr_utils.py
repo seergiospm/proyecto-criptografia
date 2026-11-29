@@ -1,6 +1,12 @@
 #generar valores aleatorios criptograficamente seguros
 import os
 
+#para generar la imagen del codigo QR
+import qrcode
+
+#para almacenar la imagen temporalmente en memoria
+from io import BytesIO
+
 #para calcular los hashes
 from cryptography.hazmat.primitives import hashes
 
@@ -56,3 +62,33 @@ def build_aad(
     )
 
     return aad
+
+#generamos la imagen del QR a partir de la URL de autorizacion
+def generate_qr_image(approval_url: str) -> bytes:
+
+    #generamos el codigo QR
+    qr = qrcode.make(approval_url)
+
+    #creamos un espacio temporal en memoria
+    buffer = BytesIO()
+
+    #guardamos la imagen en formato PNG
+    qr.save(buffer, format="PNG")
+
+    #devolvemos los bytes de la imagen
+    return buffer.getvalue()
+
+
+if __name__ == "__main__":
+
+    token = generate_token()
+
+    approval_url = "https://127.0.0.1:5000/approve/" + token
+
+    qr_image = generate_qr_image(approval_url)
+
+    #guardamos una imagen unicamente para realizar la prueba
+    with open("test_qr.png", "wb") as file:
+        file.write(qr_image)
+
+    print("Imagen QR generada correctamente")
