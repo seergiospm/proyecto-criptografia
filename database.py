@@ -230,36 +230,3 @@ def store_qr_approval(
 
     finally:
         connection.close()
-
-
-if __name__ == "__main__":
-
-    from qr_services import create_qr_request
-    from qr_utils import generate_token, hash_token
-    from key_manager import generate_aes_key
-
-    init_db()
-
-    aes_key = generate_aes_key()
-
-    qr_request = create_qr_request(aes_key)
-
-    print("Primera insercion:", insert_qr_request(qr_request))
-    print("Insercion duplicada:", insert_qr_request(qr_request))
-
-    #recuperamos la solicitud utilizando el token original
-    token_hash = hash_token(qr_request["token"])
-
-    recovered_request = get_qr_request(token_hash)
-
-    print("Solicitud encontrada:", recovered_request is not None)
-
-    print("Datos correctos:", recovered_request is not None
-          and recovered_request["request_ciphertext"]
-          == qr_request["request_ciphertext"])
-
-    #buscamos una solicitud inexistente
-    invalid_token = generate_token()
-
-    print("Solicitud inexistente:",
-          get_qr_request(hash_token(invalid_token)) is None)

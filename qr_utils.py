@@ -77,18 +77,3 @@ def generate_qr_image(approval_url: str) -> bytes:
 
     #devolvemos los bytes de la imagen
     return buffer.getvalue()
-
-
-if __name__ == "__main__":
-
-    token = generate_token()
-
-    approval_url = "https://127.0.0.1:5000/approve/" + token
-
-    qr_image = generate_qr_image(approval_url)
-
-    #guardamos una imagen unicamente para realizar la prueba
-    with open("test_qr.png", "wb") as file:
-        file.write(qr_image)
-
-    print("Imagen QR generada correctamente")
