@@ -5,44 +5,6 @@ from cryptography.hazmat.primitives.asymmetric import padding
 # protocolo de encriptar despues de firmar
 from key_manager import encrypt_aes_gcm, decrypt_aes_gcm
 
-OAEP_LABEL = b"qrypto-channel-v1"
-
-
-def encrypt_aes_key(public_key, aes_key: bytes) -> bytes:
-    """Cifra una clave AES-256 para el destinatario."""
-
-    if len(aes_key) != 32:
-        raise ValueError("La clave AES debe tener 32 bytes")
-
-    encrypted_key = public_key.encrypt(
-        aes_key,
-        padding.OAEP(
-            mgf=padding.MGF1(hashes.SHA256()),
-            algorithm=hashes.SHA256(),
-            label=OAEP_LABEL,
-        ),
-    )
-
-    return encrypted_key
-
-
-def decrypt_aes_key(private_key, encrypted_key: bytes) -> bytes:
-    """Recupera una clave AES cifrada mediante RSA-OAEP."""
-
-    aes_key = private_key.decrypt(
-        encrypted_key,
-        padding.OAEP(
-            mgf=padding.MGF1(hashes.SHA256()),
-            algorithm=hashes.SHA256(),
-            label=OAEP_LABEL,
-        ),
-    )
-
-    if len(aes_key) != 32:
-        raise ValueError("La clave recuperada no tiene 32 bytes")
-
-    return aes_key
-
 
 def sign_message(private_key, message: bytes) -> bytes:
     """Firma los bytes exactos del mensaje mediante RSA-PSS."""
