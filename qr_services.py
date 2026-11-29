@@ -9,8 +9,14 @@ from qr_utils import (
     build_aad
 )
 
-#funciones para el cifrado de las solicitudes
-from key_manager import generate_nonce, encrypt_aes_gcm
+#funciones para el cifrado y descifrado de las solicitudes
+from key_manager import generate_nonce, encrypt_aes_gcm, decrypt_aes_gcm
+
+#para detectar errores de autenticacion de AESGCM
+from cryptography.exceptions import InvalidTag
+
+#para recuperar las solicitudes de la base de datos
+from database import get_qr_request
 
 #tiempo de validez de una solicitud en segundos
 QR_EXPIRATION = 120
@@ -66,3 +72,102 @@ def create_qr_request(aes_key: bytes):
         "request_nonce": nonce,
         "request_ciphertext": ciphertext
     }
+
+#comprobamos la integridad y la caducidad de una solicitud
+def validate_qr_request(aes_key: bytes, qr_request: dict) -> bool:
+
+    try:
+
+        #reconstruimos los datos asociados de la solicitud
+        aad = build_aad(
+            "request",
+            qr_request["token_hash"],
+            qr_request["browser_secret_hash"],
+            qr_request["expires_at"]
+        )
+
+        #desciframos y autenticamos la solicitud
+        message = decrypt_aes_gcm(
+            aes_key,
+            qr_request["request_nonce"],
+            qr_request["request_ciphertext"],
+            aad
+        )
+
+        #comprobamos que corresponde a una solicitud de inicio de sesion
+        if message != b"Solicitud de inicio de sesion mediante QR":
+            return False
+
+        #comprobamos si la solicitud ha caducado
+        if int(time.time()) >= qr_request["expires_at"]:
+            return False
+
+        return True
+
+    except (InvalidTag, ValueError, TypeError, OverflowError, KeyError):
+        return False
+
+
+#recuperamos una solicitud QR y comprobamos que sea valida
+def get_valid_qr_request(aes_key: bytes, token: str) -> dict | None:
+
+    #comprobamos el formato del token
+    if not isinstance(token, str) or len(token) != 64:
+        return None
+
+    if any(c not in "0123456789abcdef" for c in token):
+        return None
+
+    #calculamos el hash del token
+    token_hash = hash_token(token)
+
+    #recuperamos la solicitud de la base de datos
+    qr_request = get_qr_request(token_hash)
+
+    #comprobamos si existe
+    if qr_request is None:
+        return None
+
+    #comprobamos la validez de la solicitud
+    if not validate_qr_request(aes_key, qr_request):
+        return None
+
+    return qr_request
+
+
+if __name__ == "__main__":
+
+    from key_manager import generate_aes_key
+    from database import init_db, insert_qr_request
+
+    init_db()
+
+    aes_key = generate_aes_key()
+
+    qr_request = create_qr_request(aes_key)
+
+    insert_qr_request(qr_request)
+
+    print("Solicitud valida:",
+          get_valid_qr_request(aes_key, qr_request["token"]) is not None)
+
+    print("Token inexistente:",
+          get_valid_qr_request(aes_key, generate_token()) is None)
+
+    #modificamos un byte del texto cifrado
+    modified_request = qr_request.copy()
+
+    ciphertext = bytearray(modified_request["request_ciphertext"])
+    ciphertext[0] ^= 1
+
+    modified_request["request_ciphertext"] = bytes(ciphertext)
+
+    print("Cifrado manipulado rechazado:",
+          not validate_qr_request(aes_key, modified_request))
+
+    #modificamos la caducidad para alterar el AAD
+    modified_request = qr_request.copy()
+    modified_request["expires_at"] += 120
+
+    print("AAD manipulado rechazado:",
+          not validate_qr_request(aes_key, modified_request))
