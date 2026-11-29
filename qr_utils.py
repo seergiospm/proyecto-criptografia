@@ -1,29 +1,29 @@
-#generar valores aleatorios criptograficamente seguros
+# generar valores aleatorios criptograficamente seguros
 import os
 
-#para generar la imagen del codigo QR
+# para generar la imagen del codigo QR
 import qrcode
 
-#para almacenar la imagen temporalmente en memoria
+# para almacenar la imagen temporalmente en memoria
 from io import BytesIO
 
-#para calcular los hashes
+# para calcular los hashes
 from cryptography.hazmat.primitives import hashes
 
-#constante para el token
+# constante para el token
 TOKEN_LENGTH = 32
 
 
-#generamos el token que identificara la solicitud
+# generamos el token que identificara la solicitud
 def generate_token() -> str:
 
-    #generamos 32 bytes y los  hexadecimal
+    # generamos 32 bytes y los  hexadecimal
     token = os.urandom(TOKEN_LENGTH).hex()
 
     return token
 
 
-#vincular la solicitud al navegador
+# vincular la solicitud al navegador
 def generate_browser_secret() -> str:
 
     browser_secret = os.urandom(TOKEN_LENGTH).hex()
@@ -31,27 +31,25 @@ def generate_browser_secret() -> str:
     return browser_secret
 
 
-#calculamos el hash del token para la base de datos
+# calculamos el hash del token para la base de datos
 def hash_token(token: str) -> bytes:
 
-    #creamos una instancia para SHA256
+    # creamos una instancia para SHA256
     digest = hashes.Hash(hashes.SHA256())
 
-    #cadena a bytes y la metemos en la funcion hash
+    # cadena a bytes y la metemos en la funcion hash
     digest.update(token.encode("utf-8"))
 
-    #obtenemos el hash 
+    # obtenemos el hash
     return digest.finalize()
 
-#construimos los datos asociados que se autenticaran mediante AESGCM
+
+# construimos los datos asociados que se autenticaran mediante AESGCM
 def build_aad(
-    purpose: str,
-    token_hash: bytes,
-    browser_secret_hash: bytes,
-    expires_at: int
+    purpose: str, token_hash: bytes, browser_secret_hash: bytes, expires_at: int
 ) -> bytes:
 
-    #unimos el contexto y los datos de la solicitud
+    # unimos el contexto y los datos de la solicitud
     aad = (
         b"qrypto-v1|"
         + purpose.encode("utf-8")
@@ -63,17 +61,18 @@ def build_aad(
 
     return aad
 
-#generamos la imagen del QR a partir de la URL de autorizacion
+
+# generamos la imagen del QR a partir de la URL de autorizacion
 def generate_qr_image(approval_url: str) -> bytes:
 
-    #generamos el codigo QR
+    # generamos el codigo QR
     qr = qrcode.make(approval_url)
 
-    #creamos un espacio temporal en memoria
+    # creamos un espacio temporal en memoria
     buffer = BytesIO()
 
-    #guardamos la imagen en formato PNG
+    # guardamos la imagen en formato PNG
     qr.save(buffer, format="PNG")
 
-    #devolvemos los bytes de la imagen
+    # devolvemos los bytes de la imagen
     return buffer.getvalue()

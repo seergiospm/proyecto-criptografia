@@ -9,19 +9,19 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 # importamos AES-GCM
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-#para gestionar el acceso simultaneo al conjunto de nonces
+# para gestionar el acceso simultaneo al conjunto de nonces
 from threading import Lock
 
 # constante de la longitud de la clave AES
 AES_KEY_LENGTH = 256
 
-#longitud del nonce en B
+# longitud del nonce en B
 NONCE_LENGTH = 12
 
-#conjunto de nonces utilizados durante la ejecucion del servidor
+# conjunto de nonces utilizados durante la ejecucion del servidor
 used_nonces = set()
 
-#bloqueo para garantizar la exclusion mutua
+# bloqueo para garantizar la exclusion mutua
 nonce_lock = Lock()
 
 
@@ -32,21 +32,22 @@ def generate_aes_key() -> bytes:
 
     return key
 
-#generamos un nonce que no haya sido utilizado anteriormente
+
+# generamos un nonce que no haya sido utilizado anteriormente
 def generate_nonce() -> bytes:
 
-    #garantizamos que solo una peticion pueda acceder al conjunto a la vez
+    # garantizamos que solo una peticion pueda acceder al conjunto a la vez
     with nonce_lock:
 
-        #generamos 12 bytes aleatorios criptograficamente seguros
+        # generamos 12 bytes aleatorios criptograficamente seguros
         nonce = os.urandom(NONCE_LENGTH)
 
-        #si el nonce ya ha sido utilizado generamos otro
+        # si el nonce ya ha sido utilizado generamos otro
         while nonce in used_nonces:
 
             nonce = os.urandom(NONCE_LENGTH)
 
-        #registramos el nonce para evitar su reutilizacion
+        # registramos el nonce para evitar su reutilizacion
         used_nonces.add(nonce)
 
         return nonce
@@ -106,7 +107,7 @@ def save_rsa_private_key(private_key, path, password: bytes):
 
     if not password:
         raise ValueError("La contraseña no puede estar vacía")
-    #Protege PKCS#8 con el esquema elegido por BestAvailableEncryption.
+    # Protege PKCS#8 con el esquema elegido por BestAvailableEncryption.
     pem = private_key.private_bytes(
         encoding=serialization.Encoding.PEM,
         format=serialization.PrivateFormat.PKCS8,

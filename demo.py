@@ -20,7 +20,7 @@ def run_demo(app):
     workers = []
 
     try:
-        #Ambos puertos se reservan antes de abrir el navegador.
+        # Ambos puertos se reservan antes de abrir el navegador.
         for port in (manual_port, qr_port):
             servers.append(make_server("127.0.0.1", port, app, threaded=True))
 

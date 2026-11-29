@@ -23,9 +23,7 @@ def main():
     KEYS_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
     KEYS_DIR.chmod(0o700)
 
-    key_names = (
-        "server_signing_private.pem",
-    )
+    key_names = ("server_signing_private.pem",)
 
     public_dir = BASE_DIR / "static" / "keys"
     public_dir.mkdir(parents=True, exist_ok=True)

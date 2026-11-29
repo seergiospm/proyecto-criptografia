@@ -32,8 +32,8 @@ class SQLiteSessionInterface(SessionInterface):
     def get_cookie_name(self, app):
         name = super().get_cookie_name(app)
         if app.config.get("DEMO_MODE", False):
-            #Las cookies NO se separan por puerto: usamos nombres diferentes.
-            #SERVER_PORT lo proporciona cada servidor, no una cabecera de proxy.
+            # Las cookies NO se separan por puerto: usamos nombres diferentes.
+            # SERVER_PORT lo proporciona cada servidor, no una cabecera de proxy.
             return f"{name}_demo_{request.environ['SERVER_PORT']}"
         return name
 
@@ -43,11 +43,7 @@ class SQLiteSessionInterface(SessionInterface):
 
     @staticmethod
     def _aad(id_hash, expires_at):
-        return (
-            b"qrypto-web-session-v1|"
-            + id_hash
-            + expires_at.to_bytes(8, "big")
-        )
+        return b"qrypto-web-session-v1|" + id_hash + expires_at.to_bytes(8, "big")
 
     def _new_session(self, app):
         lifetime = int(app.permanent_session_lifetime.total_seconds())
@@ -66,11 +62,7 @@ class SQLiteSessionInterface(SessionInterface):
         row = get_web_session(id_hash)
         now = int(time.time())
 
-        if (
-            row is None
-            or row["revoked_at"] is not None
-            or row["expires_at"] <= now
-        ):
+        if row is None or row["revoked_at"] is not None or row["expires_at"] <= now:
             return self._new_session(app)
 
         try:
@@ -86,8 +78,8 @@ class SQLiteSessionInterface(SessionInterface):
                 raise ValueError("Datos de sesion incorrectos")
 
         except (InvalidTag, ValueError, TypeError, OverflowError):
-            #Tambien invalida cookies de ejecuciones anteriores: la clave
-            #de almacenamiento es temporal y cambia al reiniciar.
+            # Tambien invalida cookies de ejecuciones anteriores: la clave
+            # de almacenamiento es temporal y cambia al reiniciar.
             revoke_web_session(id_hash, now)
             return self._new_session(app)
 
@@ -134,9 +126,7 @@ class SQLiteSessionInterface(SessionInterface):
         if not session.modified and not session.new:
             return
 
-        plaintext = json.dumps(
-            dict(session), separators=(",", ":")
-        ).encode("utf-8")
+        plaintext = json.dumps(dict(session), separators=(",", ":")).encode("utf-8")
         nonce = generate_nonce()
         ciphertext = encrypt_aes_gcm(
             app.config["SESSION_STORAGE_KEY"],
@@ -148,7 +138,7 @@ class SQLiteSessionInterface(SessionInterface):
         if not save_web_session(
             id_hash, nonce, ciphertext, session.expires_at, now, session.new
         ):
-            #Un logout o una rotacion concurrente no debe poder deshacerse.
+            # Un logout o una rotacion concurrente no debe poder deshacerse.
             delete_cookie()
             return
 
