@@ -14,5 +14,15 @@
 
     <a href="/login">Iniciar sesión</a>
 
+    <form action="{{ url_for('qr_start') }}" method="POST">
+
+        <input type="hidden" name="csrf" value="{{ session['csrf'] }}">
+
+        <button type="submit">
+            Iniciar sesion mediante QR
+        </button>
+
+    </form>
+
 </body>
 </html>

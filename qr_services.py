@@ -16,7 +16,16 @@ from key_manager import generate_nonce, encrypt_aes_gcm, decrypt_aes_gcm
 from cryptography.exceptions import InvalidTag, InvalidSignature
 
 #para recuperar las solicitudes de la base de datos
-from database import get_qr_request, get_user, store_qr_approval
+from database import (
+    get_qr_request,
+    get_user,
+    store_qr_approval,
+    get_user_by_id,
+    store_qr_consumption
+)
+
+#para comparar los hashes de forma segura
+from hmac import compare_digest
 
 #funciones para firmar y cifrar los justificantes
 from crypto_protocol import sign_and_encrypt, decrypt_and_verify
@@ -218,3 +227,96 @@ def approve_qr_request(
         nonce,
         ciphertext
     )
+
+#consumimos una solicitud autorizada e identificamos al usuario
+def consume_qr_request(
+    aes_key: bytes,
+    signing_public_key,
+    token: str,
+    browser_secret: str
+) -> str | None:
+
+    #recuperamos y validamos la solicitud
+    qr_request = get_valid_qr_request(aes_key, token)
+
+    if qr_request is None:
+        return None
+
+    #comprobamos que la solicitud este autorizada
+    if qr_request["status"] != "approved":
+        return None
+
+    #comprobamos el formato del secreto
+    if not isinstance(browser_secret, str) or len(browser_secret) != 64:
+        return None
+
+    if any(c not in "0123456789abcdef" for c in browser_secret):
+        return None
+
+    try:
+
+        #comprobamos que el secreto corresponda al navegador original
+        browser_secret_hash = hash_token(browser_secret)
+
+        if not compare_digest(
+            browser_secret_hash,
+            qr_request["browser_secret_hash"]
+        ):
+            return None
+
+        #reconstruimos los datos asociados del justificante
+        aad = build_aad(
+            "receipt",
+            qr_request["token_hash"],
+            qr_request["browser_secret_hash"],
+            qr_request["expires_at"]
+        )
+
+        #desciframos el justificante y verificamos su firma
+        message = decrypt_and_verify(
+            signing_public_key,
+            aes_key,
+            qr_request["receipt_nonce"],
+            qr_request["receipt_ciphertext"],
+            aad
+        )
+
+        #recuperamos los datos del justificante
+        receipt = json.loads(message.decode("utf-8"))
+
+        #comprobamos la operacion autorizada
+        if receipt["operation"] != "qr_login":
+            return None
+
+        #comprobamos el momento de autorizacion
+        approved_at = receipt["approved_at"]
+
+        if type(approved_at) is not int:
+            return None
+
+        if not qr_request["expires_at"] - QR_EXPIRATION <= approved_at < qr_request["expires_at"]:
+            return None
+
+        if approved_at > int(time.time()):
+            return None
+
+        #recuperamos el usuario que autorizo la solicitud
+        user_id = receipt["user_id"]
+
+        if type(user_id) is not int or user_id <= 0:
+            return None
+
+        user = get_user_by_id(user_id)
+
+        if user is None:
+            return None
+
+    except (InvalidTag, InvalidSignature, ValueError, TypeError, KeyError, OverflowError):
+        return None
+
+    #marcamos la solicitud como consumida
+    if not store_qr_consumption(qr_request):
+        return None
+
+    #devolvemos el nombre del usuario autenticado
+    return user[1]

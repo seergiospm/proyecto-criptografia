@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <title>QRypto - Inicio de sesion QR</title>
+</head>
+
+<body>
+
+    <h1>Inicio de sesion mediante QR</h1>
+
+    <p>Escanea el codigo QR para autorizar el acceso.</p>
+
+    <img src="{{ url_for('qr_image') }}" alt="Codigo QR">
+
+    <p>La solicitud tiene una validez de 120 segundos.</p>
+
+    <a href="{{ url_for('index') }}">Volver</a>
+
+</body>
+
+</html>

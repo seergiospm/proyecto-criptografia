@@ -11,6 +11,17 @@ from flask import session, redirect, url_for
 #importamos la generacion de la clave AES
 from key_manager import generate_aes_key
 
+#funciones para generar y almacenar las solicitudes QR
+from qr_services import create_qr_request, get_valid_qr_request
+from database import insert_qr_request
+from qr_utils import generate_qr_image, hash_token, generate_token
+
+#para devolver la imagen desde flask
+from flask import Response, abort
+
+#para comparar los hashes y tokens de forma segura
+from hmac import compare_digest
+
 #creamos la instancia y la almacenamos en app 
 app = Flask(__name__)
 
@@ -26,6 +37,10 @@ def index():
     #comprueba si tiene una cookie de inicio, sino te redirije a inicio/registro
     if "username" in session:
         return redirect(url_for("dashboard"))
+
+    #generamos el token csrf de la sesion
+    if "csrf" not in session:
+        session["csrf"] = generate_token()
 
     return render_template("index.html")
 
@@ -106,6 +121,88 @@ def logout():
 
     #redirigimos a la página principal
     return redirect(url_for("index"))
+
+#generamos una solicitud de inicio de sesion mediante QR
+@app.route("/qr/start", methods=["POST"])
+def qr_start():
+
+    #comprobamos el token csrf del formulario
+    csrf = session.get("csrf")
+
+    if not csrf or not compare_digest(
+        csrf.encode("utf-8"), request.form.get("csrf", "").encode("utf-8")
+    ):
+        abort(403)
+
+    #comprobamos que el navegador no este autenticado
+    if "username" in session:
+        return redirect(url_for("dashboard"))
+
+    #creamos una solicitud de autenticacion
+    qr_request = create_qr_request(aes_key)
+
+    #almacenamos la solicitud en la base de datos
+    if not insert_qr_request(qr_request):
+        abort(500)
+
+    #vinculamos la solicitud a la sesion del navegador
+    session["qr_token"] = qr_request["token"]
+    session["browser_secret"] = qr_request["browser_secret"]
+
+    return redirect(url_for("qr_wait"))
+
+
+#mostramos la pagina de espera
+@app.route("/qr/wait")
+def qr_wait():
+
+    token = session.get("qr_token")
+
+    if token is None:
+        return redirect(url_for("index"))
+
+    return render_template("qr_wait.html")
+
+
+#devolvemos la imagen del codigo QR
+@app.route("/qr/image")
+def qr_image():
+
+    token = session.get("qr_token")
+    browser_secret = session.get("browser_secret")
+
+    if token is None or browser_secret is None:
+        abort(403)
+
+    #recuperamos y validamos la solicitud
+    qr_request = get_valid_qr_request(aes_key, token)
+
+    if qr_request is None:
+        abort(404)
+
+    #comprobamos que corresponde al navegador original
+    if not compare_digest(
+        hash_token(browser_secret),
+        qr_request["browser_secret_hash"]
+    ):
+        abort(403)
+
+    if qr_request["status"] != "pending":
+        abort(403)
+
+    #direccion local de prueba, configurable para el acceso mediante https
+    base_url = os.environ.get("QR_PUBLIC_BASE_URL", "http://127.0.0.1:5000")
+    approval_url = base_url.rstrip("/") + "/approve/" + token
+
+    #generamos la imagen del QR
+    image = generate_qr_image(approval_url)
+
+    return Response(
+        image,
+        mimetype="image/png",
+        headers={"Cache-Control": "no-store"}
+    )
+
 
 #main
 if __name__ == "__main__":

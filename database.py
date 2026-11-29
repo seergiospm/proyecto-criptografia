@@ -230,3 +230,61 @@ def store_qr_approval(
 
     finally:
         connection.close()
+
+#recuperamos un usuario mediante su identificador
+def get_user_by_id(user_id: int) -> tuple | None:
+
+    connection = sqlite3.connect(DB_NAME)
+    cursor = connection.cursor()
+
+    try:
+
+        cursor.execute("""
+            SELECT id, username
+            FROM users
+            WHERE id = ?
+        """, (user_id,))
+
+        return cursor.fetchone()
+
+    finally:
+        connection.close()
+
+
+#marcamos una solicitud como consumida
+def store_qr_consumption(qr_request: dict) -> bool:
+
+    connection = sqlite3.connect(DB_NAME)
+    cursor = connection.cursor()
+
+    try:
+
+        #comprobamos que la solicitud siga autorizada y vigente
+        cursor.execute("""
+            UPDATE qr_requests
+            SET status = 'consumed'
+            WHERE token_hash = ?
+                AND status = 'approved'
+                AND expires_at > CAST(strftime('%s', 'now') AS INTEGER)
+                AND expires_at = ?
+                AND browser_secret_hash = ?
+                AND request_nonce = ?
+                AND request_ciphertext = ?
+                AND receipt_nonce = ?
+                AND receipt_ciphertext = ?
+        """, (
+            qr_request["token_hash"],
+            qr_request["expires_at"],
+            qr_request["browser_secret_hash"],
+            qr_request["request_nonce"],
+            qr_request["request_ciphertext"],
+            qr_request["receipt_nonce"],
+            qr_request["receipt_ciphertext"]
+        ))
+
+        connection.commit()
+
+        return cursor.rowcount == 1
+
+    finally:
+        connection.close()
