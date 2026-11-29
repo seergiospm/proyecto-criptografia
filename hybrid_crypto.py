@@ -10,6 +10,9 @@ from crypto_protocol import (
     MAX_MESSAGE_SIZE,
 )
 
+# regex
+import re
+
 
 def encrypt_hybrid_request(
     server_public_key,
@@ -24,6 +27,15 @@ def encrypt_hybrid_request(
       - El sobre que se transportará.
       - La clave AES local para descifrar la futura respuesta.
     """
+
+    if not isinstance(message, bytes):
+        raise ValueError("El mensaje debe ser bytes")
+
+    if not isinstance(associated_data, bytes):
+        raise ValueError("Los datos asociados deben ser bytes")
+
+    if not isinstance(nonce, bytes) or len(nonce) != 12:
+        raise ValueError("El nonce debe tener 12 bytes")
 
     if len(message) > MAX_MESSAGE_SIZE:
         raise ValueError("Mensaje demasiado grande")
@@ -66,6 +78,11 @@ def decrypt_hybrid_request(
     Devuelve el mensaje y la clave AES para preparar la respuesta.
     No comprueba autorización ni repetición.
     """
+    if not isinstance(envelope, dict):
+        raise ValueError("El sobre debe ser un diccionario")
+
+    if not isinstance(associated_data, bytes):
+        raise ValueError("Los datos asociados deben ser bytes")
 
     if set(envelope) != {"encrypted_key", "nonce", "ciphertext"}:
         raise ValueError("Campos del sobre incorrectos")
@@ -104,3 +121,33 @@ def decrypt_hybrid_request(
     )
 
     return message, aes_key
+
+
+def build_transport_aad(
+    direction: str,
+    operation: str,
+    exchange_id: str,
+) -> bytes:
+    """Construye el contexto público autenticado del intercambio."""
+
+    if direction not in ("request", "response"):
+        raise ValueError("Dirección incorrecta")
+
+    if not isinstance(operation, str):
+        raise ValueError("La operación debe ser una cadena")
+
+    # Solo letras minúsculas, números, puntos y guiones bajos.
+    # No permite introducir el separador "|" dentro de un campo.
+    if re.fullmatch(r"[a-z][a-z0-9_.]{0,63}", operation) is None:
+        raise ValueError("Formato de operación incorrecto")
+
+    if not isinstance(exchange_id, str):
+        raise ValueError("El identificador debe ser una cadena")
+
+    # Identificador público aleatorio de 16 bytes en hexadecimal.
+    if re.fullmatch(r"[0-9a-f]{32}", exchange_id) is None:
+        raise ValueError("Identificador de intercambio incorrecto")
+
+    context = f"qrypto-transport-v1|" f"{direction}|" f"{operation}|" f"{exchange_id}"
+
+    return context.encode("ascii")
