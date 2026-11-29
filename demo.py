@@ -1,3 +1,4 @@
+# Se ha usado IA para ayudar a escribir este código.
 """Dos pestañas locales con cookies distintas, sin duplicar la aplicación."""
 
 import threading

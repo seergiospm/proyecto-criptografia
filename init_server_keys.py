@@ -1,3 +1,4 @@
+# se ha consultado a la IA para ayudar a escribir este código, escrito principalmente a mano
 from getpass import getpass
 from pathlib import Path
 

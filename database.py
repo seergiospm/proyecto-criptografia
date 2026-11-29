@@ -1,21 +1,23 @@
-#libreria para laa base de datos local
+# Se ha usado IA para ayudar a escribir este código.
+# libreria para laa base de datos local
 import sqlite3
 
-#importamos las funciones criptograficas de auth
+# importamos las funciones criptograficas de auth
 from auth import hash_password, verify_password, ITERATIONS
 
-#nombre de la base de datos
+# nombre de la base de datos
 DB_NAME = "qrypto.db"
+
 
 def init_db():
 
-    #conecta la base de datos, y si no existe la crea
+    # conecta la base de datos, y si no existe la crea
     connection = sqlite3.connect(DB_NAME)
 
-    #cursor se usa para poder ejecutar instrucciones en SQL
+    # cursor se usa para poder ejecutar instrucciones en SQL
     cursor = connection.cursor()
 
-    #creamos la base de datos (si esta no existe)
+    # creamos la base de datos (si esta no existe)
     cursor.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY,
@@ -26,7 +28,7 @@ def init_db():
             )
         """)
 
-    #creamos la tabla de solicitudes QR (si no existe)
+    # creamos la tabla de solicitudes QR (si no existe)
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS qr_requests (
             token_hash BLOB PRIMARY KEY NOT NULL,
@@ -45,7 +47,7 @@ def init_db():
         )
         """)
 
-    #La cookie solo contiene un identificador; los datos quedan cifrados aqui.
+    # La cookie solo contiene un identificador; los datos quedan cifrados aqui.
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS web_sessions (
             id_hash BLOB PRIMARY KEY NOT NULL,
@@ -56,85 +58,94 @@ def init_db():
         )
     """)
 
-    #confirmamos los cambios y cerramos
+    # confirmamos los cambios y cerramos
     connection.commit()
     connection.close()
 
-def create_user(username, password)-> bool:
 
-    #guardamos el salt y el hash
+def create_user(username, password) -> bool:
+
+    # guardamos el salt y el hash
     salt, password_hash = hash_password(password)
 
-    #nos conectamos a la base y preparamos el cursor para las intrucciones
+    # nos conectamos a la base y preparamos el cursor para las intrucciones
     connection = sqlite3.connect(DB_NAME)
     cursor = connection.cursor()
 
     try:
-        #guardamos el salt y el hash de la contraseña
-        cursor.execute("""
+        # guardamos el salt y el hash de la contraseña
+        cursor.execute(
+            """
             INSERT INTO users (username, salt, password_hash, iterations)
             VALUES (?, ?, ?, ?)
             ON CONFLICT(username) DO NOTHING
-        """, (username, salt, password_hash, ITERATIONS)
+        """,
+            (username, salt, password_hash, ITERATIONS),
         )
 
         connection.commit()
 
-        #comprueba si ha habido una insercion o no 
+        # comprueba si ha habido una insercion o no
         return cursor.rowcount == 1
 
     finally:
         connection.close()
 
-def get_user(username: str)-> tuple | None:
 
-    #nos conectamos a la base y preparamos el cursor para las intrucciones 
+def get_user(username: str) -> tuple | None:
+
+    # nos conectamos a la base y preparamos el cursor para las intrucciones
     connection = sqlite3.connect(DB_NAME)
     cursor = connection.cursor()
 
     try:
-        #seleccionamos el usuario
-        cursor.execute("""
+        # seleccionamos el usuario
+        cursor.execute(
+            """
             SELECT id, username, salt, password_hash, iterations
             FROM users
             WHERE username = ?
-        """, (username,)
+        """,
+            (username,),
         )
 
-        #recupera el resultado la siguiente fila del SQL
+        # recupera el resultado la siguiente fila del SQL
         return cursor.fetchone()
 
     finally:
         connection.close()
 
-def authenticate_user(username, password)-> bool:
 
-    #obtenemos las variables de la base de datos
+def authenticate_user(username, password) -> bool:
+
+    # obtenemos las variables de la base de datos
     user = get_user(username)
 
-    #si no existe el usuario, retornamos False
+    # si no existe el usuario, retornamos False
     if user is None:
         return False
 
-    #distribuimos los valores de la tupla
-    salt=user[2]
-    password_hash=user[3]
-    iterations=user[4]  
+    # distribuimos los valores de la tupla
+    salt = user[2]
+    password_hash = user[3]
+    iterations = user[4]
 
-    #commprobamos la contraseña y devolvemos si es correcta o no
+    # commprobamos la contraseña y devolvemos si es correcta o no
     return verify_password(password, salt, password_hash, iterations)
 
-#almacenamos una nueva solicitud QR en la base de datos
+
+# almacenamos una nueva solicitud QR en la base de datos
 def insert_qr_request(qr_request: dict) -> bool:
 
-    #nos conectamos a la base de datos
+    # nos conectamos a la base de datos
     connection = sqlite3.connect(DB_NAME)
     cursor = connection.cursor()
 
     try:
 
-        #insertamos los datos de la solicitud
-        cursor.execute("""
+        # insertamos los datos de la solicitud
+        cursor.execute(
+            """
             INSERT INTO qr_requests (
                 token_hash,
                 browser_secret_hash,
@@ -146,64 +157,67 @@ def insert_qr_request(qr_request: dict) -> bool:
             )
             VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(token_hash) DO NOTHING
-        """, (
-            qr_request["token_hash"],
-            qr_request["browser_secret_hash"],
-            qr_request["created_at"],
-            qr_request["expires_at"],
-            qr_request["status"],
-            qr_request["request_nonce"],
-            qr_request["request_ciphertext"]
-        ))
+        """,
+            (
+                qr_request["token_hash"],
+                qr_request["browser_secret_hash"],
+                qr_request["created_at"],
+                qr_request["expires_at"],
+                qr_request["status"],
+                qr_request["request_nonce"],
+                qr_request["request_ciphertext"],
+            ),
+        )
 
         connection.commit()
 
-        #comprobamos si se ha insertado la solicitud
+        # comprobamos si se ha insertado la solicitud
         return cursor.rowcount == 1
 
     finally:
         connection.close()
 
 
-#recuperamos una solicitud QR a partir del hash del token
+# recuperamos una solicitud QR a partir del hash del token
 def get_qr_request(token_hash: bytes) -> dict | None:
 
-    #nos conectamos a la base de datos
+    # nos conectamos a la base de datos
     connection = sqlite3.connect(DB_NAME)
 
-    #permitimos acceder a los campos por su nombre
+    # permitimos acceder a los campos por su nombre
     connection.row_factory = sqlite3.Row
 
     cursor = connection.cursor()
 
     try:
 
-        #buscamos la solicitud mediante el hash del token
-        cursor.execute("""
+        # buscamos la solicitud mediante el hash del token
+        cursor.execute(
+            """
             SELECT *
             FROM qr_requests
             WHERE token_hash = ?
-        """, (token_hash,))
+        """,
+            (token_hash,),
+        )
 
-        #recuperamos la solicitud
+        # recuperamos la solicitud
         qr_request = cursor.fetchone()
 
-        #comprobamos si existe
+        # comprobamos si existe
         if qr_request is None:
             return None
 
-        #devolvemos los datos como diccionario
+        # devolvemos los datos como diccionario
         return dict(qr_request)
 
     finally:
         connection.close()
 
 
-#guardamos el justificante y autorizamos la solicitud
+# guardamos el justificante y autorizamos la solicitud
 def store_qr_approval(
-    qr_request: dict,
-    receipt_nonce: bytes,
-    receipt_ciphertext: bytes
+    qr_request: dict, receipt_nonce: bytes, receipt_ciphertext: bytes
 ) -> bool:
 
     connection = sqlite3.connect(DB_NAME)
@@ -211,8 +225,9 @@ def store_qr_approval(
 
     try:
 
-        #actualizamos la solicitud si sigue pendiente y no ha caducado
-        cursor.execute("""
+        # actualizamos la solicitud si sigue pendiente y no ha caducado
+        cursor.execute(
+            """
             UPDATE qr_requests
             SET status = 'approved',
                 receipt_nonce = ?,
@@ -224,25 +239,28 @@ def store_qr_approval(
                 AND browser_secret_hash = ?
                 AND request_nonce = ?
                 AND request_ciphertext = ?
-        """, (
-            receipt_nonce,
-            receipt_ciphertext,
-            qr_request["token_hash"],
-            qr_request["expires_at"],
-            qr_request["browser_secret_hash"],
-            qr_request["request_nonce"],
-            qr_request["request_ciphertext"]
-        ))
+        """,
+            (
+                receipt_nonce,
+                receipt_ciphertext,
+                qr_request["token_hash"],
+                qr_request["expires_at"],
+                qr_request["browser_secret_hash"],
+                qr_request["request_nonce"],
+                qr_request["request_ciphertext"],
+            ),
+        )
 
         connection.commit()
 
-        #comprobamos si se ha autorizado la solicitud
+        # comprobamos si se ha autorizado la solicitud
         return cursor.rowcount == 1
 
     finally:
         connection.close()
 
-#recuperamos un usuario mediante su identificador
+
+# recuperamos un usuario mediante su identificador
 def get_user_by_id(user_id: int) -> tuple | None:
 
     connection = sqlite3.connect(DB_NAME)
@@ -250,11 +268,14 @@ def get_user_by_id(user_id: int) -> tuple | None:
 
     try:
 
-        cursor.execute("""
+        cursor.execute(
+            """
             SELECT id, username
             FROM users
             WHERE id = ?
-        """, (user_id,))
+        """,
+            (user_id,),
+        )
 
         return cursor.fetchone()
 
@@ -262,7 +283,7 @@ def get_user_by_id(user_id: int) -> tuple | None:
         connection.close()
 
 
-#marcamos una solicitud como consumida
+# marcamos una solicitud como consumida
 def store_qr_consumption(qr_request: dict) -> bool:
 
     connection = sqlite3.connect(DB_NAME)
@@ -270,8 +291,9 @@ def store_qr_consumption(qr_request: dict) -> bool:
 
     try:
 
-        #comprobamos que la solicitud siga autorizada y vigente
-        cursor.execute("""
+        # comprobamos que la solicitud siga autorizada y vigente
+        cursor.execute(
+            """
             UPDATE qr_requests
             SET status = 'consumed'
             WHERE token_hash = ?
@@ -283,15 +305,17 @@ def store_qr_consumption(qr_request: dict) -> bool:
                 AND request_ciphertext = ?
                 AND receipt_nonce = ?
                 AND receipt_ciphertext = ?
-        """, (
-            qr_request["token_hash"],
-            qr_request["expires_at"],
-            qr_request["browser_secret_hash"],
-            qr_request["request_nonce"],
-            qr_request["request_ciphertext"],
-            qr_request["receipt_nonce"],
-            qr_request["receipt_ciphertext"]
-        ))
+        """,
+            (
+                qr_request["token_hash"],
+                qr_request["expires_at"],
+                qr_request["browser_secret_hash"],
+                qr_request["request_nonce"],
+                qr_request["request_ciphertext"],
+                qr_request["receipt_nonce"],
+                qr_request["receipt_ciphertext"],
+            ),
+        )
 
         connection.commit()
 
@@ -300,7 +324,8 @@ def store_qr_consumption(qr_request: dict) -> bool:
     finally:
         connection.close()
 
-#eliminamos las solicitudes de ejecuciones anteriores
+
+# eliminamos las solicitudes de ejecuciones anteriores
 def clear_qr_requests():
 
     connection = sqlite3.connect(DB_NAME)
@@ -322,8 +347,7 @@ def get_web_session(id_hash: bytes) -> dict | None:
 
     try:
         row = connection.execute(
-            "SELECT * FROM web_sessions WHERE id_hash = ?",
-            (id_hash,)
+            "SELECT * FROM web_sessions WHERE id_hash = ?", (id_hash,)
         ).fetchone()
         return dict(row) if row is not None else None
     finally:
@@ -342,25 +366,29 @@ def save_web_session(
 
     try:
         if new:
-            #Las revocaciones se conservan hasta la caducidad para impedir
-            #que una peticion antigua vuelva a guardar una sesion cerrada.
-            connection.execute(
-                "DELETE FROM web_sessions WHERE expires_at <= ?", (now,)
-            )
-            cursor = connection.execute("""
+            # Las revocaciones se conservan hasta la caducidad para impedir
+            # que una peticion antigua vuelva a guardar una sesion cerrada.
+            connection.execute("DELETE FROM web_sessions WHERE expires_at <= ?", (now,))
+            cursor = connection.execute(
+                """
                 INSERT INTO web_sessions
                     (id_hash, nonce, ciphertext, expires_at)
                 VALUES (?, ?, ?, ?)
-            """, (id_hash, nonce, ciphertext, expires_at))
+            """,
+                (id_hash, nonce, ciphertext, expires_at),
+            )
         else:
-            cursor = connection.execute("""
+            cursor = connection.execute(
+                """
                 UPDATE web_sessions
                 SET nonce = ?, ciphertext = ?
                 WHERE id_hash = ?
                     AND revoked_at IS NULL
                     AND expires_at = ?
                     AND expires_at > ?
-            """, (nonce, ciphertext, id_hash, expires_at, now))
+            """,
+                (nonce, ciphertext, id_hash, expires_at, now),
+            )
 
         connection.commit()
         return cursor.rowcount == 1
@@ -372,11 +400,14 @@ def revoke_web_session(id_hash: bytes, now: int):
     connection = sqlite3.connect(DB_NAME)
 
     try:
-        connection.execute("""
+        connection.execute(
+            """
             UPDATE web_sessions
             SET revoked_at = ?
             WHERE id_hash = ? AND revoked_at IS NULL
-        """, (now, id_hash))
+        """,
+            (now, id_hash),
+        )
         connection.commit()
     finally:
         connection.close()

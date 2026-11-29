@@ -1,3 +1,4 @@
+# consulta a la IA para ayudar a escribir este código, escrito principalmente a mano.
 # generar valores aleatorios criptograficamente seguros
 import os
 

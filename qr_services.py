@@ -1,3 +1,4 @@
+# se ha consultado a la IA para ayudar a escribir este código, escrito principalmente a mano.
 # para obtener el momento de creacion y la caducidad
 import time
 

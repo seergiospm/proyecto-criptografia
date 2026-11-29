@@ -1,3 +1,4 @@
+# Se ha consultado y usado IA para ayudar a escribir este código, revisado y completado principalmente a mano.
 # libreria para crear la app web
 from flask import Flask, render_template, request
 
