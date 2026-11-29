@@ -3,13 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <title>QRypto</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
     {% include "demo_banner.html" %}
 
     <h1>QRypto</h1>
 
-    <p>Sistema de autenticación y autorización segura mediante códigos QR.</p>
+    <p>Autenticación mediante códigos QR.</p>
 
     <a href="{{ url_for('register') }}">Registrarse</a>
 

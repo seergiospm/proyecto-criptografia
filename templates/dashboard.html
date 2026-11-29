@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Dashboard - QRypto</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
     {% include "demo_banner.html" %}
@@ -10,10 +11,6 @@
     <h1>Bienvenido, {{ username }}</h1>
 
     <p>Has iniciado sesión correctamente en QRypto.</p>
-
-    <h2>Solicitudes de autorización</h2>
-
-    <p>Próximamente disponibles.</p>
 
     <form action="/logout" method="POST">
         <input type="hidden" name="csrf" value="{{ session['csrf'] }}">
