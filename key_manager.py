@@ -106,7 +106,7 @@ def save_rsa_private_key(private_key, path, password: bytes):
 
     if not password:
         raise ValueError("La contraseña no puede estar vacía")
-    # encripta la clave privada de rsa con encriptacion AES-256-CBC con PBKDF2
+    #Protege PKCS#8 con el esquema elegido por BestAvailableEncryption.
     pem = private_key.private_bytes(
         encoding=serialization.Encoding.PEM,
         format=serialization.PrivateFormat.PKCS8,

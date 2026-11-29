@@ -7,6 +7,7 @@
 </head>
 
 <body>
+    {% include "demo_banner.html" %}
 
     <h1>Inicio de sesion mediante QR</h1>
 
@@ -19,6 +20,14 @@
         <p>Esperando autorizacion.</p>
 
         <p>La solicitud tiene una validez de 120 segundos.</p>
+
+        {% if demo_approval_url %}
+        <p>Para demostrarlo sin lector QR, copia esta URL en la barra de la pestaña manual (A):</p>
+        <input type="text" readonly size="90"
+               aria-label="URL pública de autorización"
+               value="{{ demo_approval_url }}">
+        <p>Solo contiene el token público, nunca el secreto del navegador.</p>
+        {% endif %}
 
         <a href="{{ url_for('qr_wait') }}">
             Actualizar estado

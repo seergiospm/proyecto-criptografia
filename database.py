@@ -45,6 +45,17 @@ def init_db():
         )
         """)
 
+    #La cookie solo contiene un identificador; los datos quedan cifrados aqui.
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS web_sessions (
+            id_hash BLOB PRIMARY KEY NOT NULL,
+            nonce BLOB NOT NULL,
+            ciphertext BLOB NOT NULL,
+            expires_at INTEGER NOT NULL,
+            revoked_at INTEGER
+        )
+    """)
+
     #confirmamos los cambios y cerramos
     connection.commit()
     connection.close()
@@ -301,5 +312,71 @@ def clear_qr_requests():
 
         connection.commit()
 
+    finally:
+        connection.close()
+
+
+def get_web_session(id_hash: bytes) -> dict | None:
+    connection = sqlite3.connect(DB_NAME)
+    connection.row_factory = sqlite3.Row
+
+    try:
+        row = connection.execute(
+            "SELECT * FROM web_sessions WHERE id_hash = ?",
+            (id_hash,)
+        ).fetchone()
+        return dict(row) if row is not None else None
+    finally:
+        connection.close()
+
+
+def save_web_session(
+    id_hash: bytes,
+    nonce: bytes,
+    ciphertext: bytes,
+    expires_at: int,
+    now: int,
+    new: bool,
+) -> bool:
+    connection = sqlite3.connect(DB_NAME)
+
+    try:
+        if new:
+            #Las revocaciones se conservan hasta la caducidad para impedir
+            #que una peticion antigua vuelva a guardar una sesion cerrada.
+            connection.execute(
+                "DELETE FROM web_sessions WHERE expires_at <= ?", (now,)
+            )
+            cursor = connection.execute("""
+                INSERT INTO web_sessions
+                    (id_hash, nonce, ciphertext, expires_at)
+                VALUES (?, ?, ?, ?)
+            """, (id_hash, nonce, ciphertext, expires_at))
+        else:
+            cursor = connection.execute("""
+                UPDATE web_sessions
+                SET nonce = ?, ciphertext = ?
+                WHERE id_hash = ?
+                    AND revoked_at IS NULL
+                    AND expires_at = ?
+                    AND expires_at > ?
+            """, (nonce, ciphertext, id_hash, expires_at, now))
+
+        connection.commit()
+        return cursor.rowcount == 1
+    finally:
+        connection.close()
+
+
+def revoke_web_session(id_hash: bytes, now: int):
+    connection = sqlite3.connect(DB_NAME)
+
+    try:
+        connection.execute("""
+            UPDATE web_sessions
+            SET revoked_at = ?
+            WHERE id_hash = ? AND revoked_at IS NULL
+        """, (now, id_hash))
+        connection.commit()
     finally:
         connection.close()

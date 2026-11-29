@@ -1,11 +1,8 @@
-from getpass import getpass
-from pathlib import Path
-
 from cryptography.exceptions import InvalidSignature
 
 from key_manager import (
     generate_aes_key,
-    load_rsa_private_key,
+    generate_rsa_private_key,
 )
 from crypto_protocol import (
     encrypt_aes_key,
@@ -14,22 +11,10 @@ from crypto_protocol import (
     verify_signature,
 )
 
-BASE_DIR = Path(__file__).resolve().parent
-KEYS_DIR = BASE_DIR / "instance" / "keys"
-
-
 def main():
-    password = getpass("Contraseña de las claves del servidor: ").encode("utf-8")
-
-    encryption_private = load_rsa_private_key(
-        KEYS_DIR / "server_encryption_private.pem",
-        password,
-    )
-
-    signing_private = load_rsa_private_key(
-        KEYS_DIR / "server_signing_private.pem",
-        password,
-    )
+    #Prueba aislada de primitivas; OAEP no forma parte del flujo HTTPS.
+    encryption_private = generate_rsa_private_key()
+    signing_private = generate_rsa_private_key()
 
     encryption_public = encryption_private.public_key()
     signing_public = signing_private.public_key()

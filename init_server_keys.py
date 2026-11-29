@@ -24,9 +24,11 @@ def main():
     KEYS_DIR.chmod(0o700)
 
     key_names = (
-        "server_encryption_private.pem",
         "server_signing_private.pem",
     )
+
+    public_dir = BASE_DIR / "static" / "keys"
+    public_dir.mkdir(parents=True, exist_ok=True)
 
     for name in key_names:
         path = KEYS_DIR / name
@@ -46,6 +48,18 @@ def main():
         recovered_public = export_rsa_public_key(recovered_key)
 
         assert original_public == recovered_public
+
+        public_name = name.replace("_private.pem", "_public.pem")
+        public_path = public_dir / public_name
+
+        if public_path.exists():
+            if public_path.read_bytes() != original_public:
+                raise ValueError(f"La pública existente no coincide: {public_name}")
+        else:
+            with public_path.open("xb") as file:
+                file.write(original_public)
+
+        print(f"Clave pública disponible: {public_name}")
 
         print("OK: la clave guardada conserva su identidad")
 

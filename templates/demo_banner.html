@@ -1,0 +1,12 @@
+{% if demo_role %}
+<aside>
+    <strong>Demo — pestaña {{ "manual (A)" if demo_role == "manual" else "QR (B)" }}</strong>
+    {% if demo_role == "manual" %}
+    <p>Inicia sesión con usuario y contraseña. Después abre aquí la URL del QR de B y confirma la autorización.</p>
+    <p>Si todavía no tienes cuenta, <a href="{{ url_for('register') }}">regístrate</a>.</p>
+    {% else %}
+    <p>Elige «Iniciar sesión mediante QR». Iniciar sesión en A no abre esta sesión: debes autorizar la solicitud y completarla aquí.</p>
+    {% endif %}
+</aside>
+<hr>
+{% endif %}

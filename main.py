@@ -5,11 +5,13 @@ from flask import Flask, render_template, request
 from database import init_db, create_user, authenticate_user
 
 #para la cookie de inicio de sesion 
-import os
+from datetime import timedelta
+import argparse
 from flask import session, redirect, url_for
 
 #importamos las funciones para gestionar las claves
 from key_manager import generate_aes_key, load_rsa_private_key
+from server_sessions import SQLiteSessionInterface
 
 #para solicitar la contraseña sin mostrarla
 from getpass import getpass
@@ -39,12 +41,18 @@ app = Flask(__name__)
 #configuracion de seguridad de las cookies
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+#HTTP local: Secure y el prefijo __Host- requieren HTTPS.
+app.config["SESSION_COOKIE_SECURE"] = False
+app.config["SESSION_COOKIE_NAME"] = "qrypto_session"
+app.config["SESSION_COOKIE_PATH"] = "/"
+app.config["SESSION_COOKIE_DOMAIN"] = None
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(minutes=30)
+app.config["TRUSTED_HOSTS"] = ["localhost", "127.0.0.1", "[::1]"]
+app.config["SESSION_STORAGE_KEY"] = generate_aes_key()
+app.session_interface = SQLiteSessionInterface()
 
 #limitamos el tamaño de las peticiones
 app.config["MAX_CONTENT_LENGTH"] = 128 * 1024
-
-#clave para la cookie
-app.secret_key = os.urandom(32)
 
 #clave para el cifrado de las solicitudes
 aes_key = generate_aes_key()
@@ -53,9 +61,34 @@ aes_key = generate_aes_key()
 signing_private_key = None
 signing_public_key = None
 
+
+@app.context_processor
+def demo_context():
+    role = None
+    if app.config.get("DEMO_MODE", False):
+        manual_port = str(app.config["DEMO_MANUAL_PORT"])
+        role = (
+            "manual"
+            if request.environ["SERVER_PORT"] == manual_port
+            else "qr"
+        )
+    return {"demo_role": role}
+
+
+def qr_approval_url(token):
+    if app.config.get("DEMO_MODE", False):
+        #El QR de B debe abrirse con la sesión manual de A, no con la de B.
+        origin = f"http://127.0.0.1:{app.config['DEMO_MANUAL_PORT']}"
+        return origin + url_for("qr_approve", token=token)
+    return url_for("qr_approve", token=token, _external=True)
+
 #protegemos los formularios de autenticacion
 @app.before_request
 def protect_auth_forms():
+
+    #Prototipo exclusivamente local; no se confia en cabeceras de proxy.
+    if request.remote_addr not in ("127.0.0.1", "::1"):
+        abort(403)
 
     if request.method == "GET":
 
@@ -73,6 +106,19 @@ def protect_auth_forms():
                 request.form.get("csrf", "").encode("utf-8")
             ):
                 abort(403)
+
+
+@app.after_request
+def security_headers(response):
+    if request.endpoint != "static":
+        response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; base-uri 'none'; "
+        "form-action 'self'; frame-ancestors 'none'"
+    )
+    return response
 
 
 #decorador, establece index para atender las peticiones a la ruta "/"
@@ -132,6 +178,7 @@ def login():
 
             #eliminamos cualquier info anterior y guardamos el user que hemos iniciado
             session.clear()
+            app.session_interface.regenerate(app, session)
             session["username"] = username
 
             return redirect(url_for("dashboard"))
@@ -238,7 +285,12 @@ def qr_wait():
 
     return render_template(
         "qr_wait.html",
-        status=qr_request["status"]
+        status=qr_request["status"],
+        demo_approval_url=(
+            qr_approval_url(session["qr_token"])
+            if app.config.get("DEMO_MODE", False)
+            else None
+        ),
     ), 200, {"Cache-Control": "no-store"}
 
 
@@ -268,9 +320,8 @@ def qr_image():
     if qr_request["status"] != "pending":
         abort(403)
 
-    #direccion local de prueba, configurable para el acceso mediante https
-    base_url = os.environ.get("QR_PUBLIC_BASE_URL", "http://127.0.0.1:5000")
-    approval_url = base_url.rstrip("/") + "/approve/" + token
+    #La URL usa el mismo host local validado y el esquema de la peticion.
+    approval_url = qr_approval_url(token)
 
     #generamos la imagen del QR
     image = generate_qr_image(approval_url)
@@ -387,6 +438,7 @@ def qr_consume():
 
     #eliminamos los datos anteriores de la sesion
     session.clear()
+    app.session_interface.regenerate(app, session)
 
     #establecemos la nueva sesion autenticada
     session["username"] = username
@@ -398,6 +450,14 @@ def qr_consume():
 
 #main
 if __name__ == "__main__":
+
+    parser = argparse.ArgumentParser(description="Autenticación QR local")
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="Abre dos pestañas con sesiones independientes (puertos 5000 y 5001)",
+    )
+    args = parser.parse_args()
 
     #solicitamos la contraseña de las claves rsa
     password = getpass(
@@ -430,4 +490,13 @@ if __name__ == "__main__":
     init_db()
     clear_qr_requests()
 
-    app.run()
+    if args.demo:
+        from demo import run_demo
+        run_demo(app)
+    else:
+        app.run(
+            host="127.0.0.1",
+            port=5000,
+            debug=False,
+            use_reloader=False,
+        )

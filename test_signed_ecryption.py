@@ -1,28 +1,18 @@
 import os
-from getpass import getpass
-from pathlib import Path
 
 from cryptography.exceptions import InvalidTag
 
 from key_manager import (
     generate_aes_key,
-    load_rsa_private_key,
+    generate_rsa_private_key,
 )
 from crypto_protocol import (
     sign_and_encrypt,
     decrypt_and_verify,
 )
 
-BASE_DIR = Path(__file__).resolve().parent
-
-
 def main():
-    password = getpass("Contraseña de las claves del servidor: ").encode("utf-8")
-
-    signing_private = load_rsa_private_key(
-        BASE_DIR / "instance" / "keys" / "server_signing_private.pem",
-        password,
-    )
+    signing_private = generate_rsa_private_key()
 
     signing_public = signing_private.public_key()
 
